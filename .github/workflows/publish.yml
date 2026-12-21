@@ -1,0 +1,88 @@
+# Builds the website with fresh data and publishes it directly to GitHub Pages.
+# Nothing is committed: the data only exists in the Pages deployment. If any step fails, nothing is
+# deployed and the previous version stays online.
+name: Site bijwerken en publiceren
+
+on:
+  schedule:
+    - cron: "17 6 * * *"        # elke ochtend ± 06:17 Belgische tijd
+      timezone: "Europe/Brussels"
+    - cron: "47 22 * * 6,0"     # zaterdag- en zondagavond ± 22:47, na de speeldagen
+      timezone: "Europe/Brussels"
+  workflow_dispatch:
+    inputs:
+      volledige_opbouw:
+        description: "Volledige opbouw: alle seizoenen opnieuw ophalen (eerste keer, ± 2,5 uur; liefst 's avonds of 's nachts)"
+        type: boolean
+        default: false
+      seizoenen:
+        description: "Enkel deze seizoenen volledig opnieuw ophalen, bv. 2012-13,2013-14 (leeg = gewone update)"
+        type: string
+        default: ""
+  push:
+    branches: [main]
+    paths: ["site/**", "scripts/**", "config/**", ".github/workflows/publish.yml"]
+
+# Geen enkele standaardrechten; elke job vraagt enkel wat ze nodig heeft.
+permissions: {}
+
+# Nooit twee publicaties tegelijk: een nieuwe run wacht tot de lopende klaar is.
+concurrency:
+  group: publicatie
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: ${{ inputs.volledige_opbouw && 330 || 60 }}
+    permissions:
+      contents: read            # broncode uitchecken
+      issues: read              # werkpunten (titels en status) voor werkpunten.html; enkel lezen
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Gegevens ophalen, controleren en site opbouwen
+        env:
+          VERBORGEN_SPELERS: ${{ secrets.VERBORGEN_SPELERS }}   # secret: wordt nooit in de logs getoond
+          GITHUB_TOKEN: ${{ github.token }}   # alleen-lezen (contents, issues); enkel gebruikt voor api.github.com
+          FULL: ${{ inputs.volledige_opbouw && '--full' || '' }}
+          SEIZOENEN: ${{ inputs.seizoenen }}
+          # volledige opbouw: trager (1,5 verzoeken/s) om de server van de federatie te sparen
+          BFF_MIN_INTERVAL: ${{ inputs.volledige_opbouw && '0.67' || '0.4' }}
+        run: python3 scripts/build_site.py $FULL --seizoenen "$SEIZOENEN" --out _site
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: _site
+          retention-days: 1
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      pages: write              # de site publiceren
+      id-token: write           # vereist door GitHub Pages om de publicatie te bevestigen
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - name: Publiceren op GitHub Pages
+        id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+
+  # Optioneel (standaard uit): houdt de geplande runs actief zonder commits. Zet hiervoor de
+  # repository-variabele KEEPALIVE op "aan" (Settings > Secrets and variables > Actions > Variables).
+  # Gebruikt enkel het eigen token met het smalle recht 'actions: write' en enkel voor deze workflow.
+  keepalive:
+    if: github.event_name == 'schedule' && vars.KEEPALIVE == 'aan'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Workflow opnieuw activeren (reset de 60-dagenteller)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh workflow enable publish.yml
