@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow, noarchive">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Werkpunten en versies – Belgian Floorball Stats</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f6f7,#0f1417);--panel:light-dark(#fff,#182025);--ink:light-dark(#14212a,#e8eef1);--mute:light-dark(#5d6b74,#9aa9b2);--line:light-dark(#dfe5e8,#2c3940);--brand:#16384a;--link:light-dark(#1f6f93,#6cbbe0)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif}
+header{background:var(--brand);color:#fff;padding:20px max(4vw,16px)}
+header a{color:#cfe3ee}
+main{max-width:760px;margin:0 auto;padding:16px max(4vw,16px) 48px}
+h1{margin:0;font-size:28px}h2{font-size:20px;margin:28px 0 6px}
+a{color:var(--link)}
+.box{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 16px}
+.muted{color:var(--mute);font-size:14px}
+li{margin:4px 0}
+.it{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-bottom:1px solid var(--line)}
+.it .ck{flex:none;width:1.4em;text-align:center;font-weight:700}
+.it .tg{display:inline-block;font-size:12px;border:1px solid var(--line);border-radius:999px;padding:0 8px;margin:2px 4px 0 0;color:var(--mute)}
+.it.done .tt{text-decoration:line-through;color:var(--mute)}
+.btn{display:inline-block;background:var(--brand);color:#fff;text-decoration:none;border-radius:8px;padding:8px 14px;font-weight:600}
+h3{font-size:16px;margin:18px 0 4px}
+</style>
+</head>
+<body>
+<header><a href="./">← terug naar de statistieken</a><h1>Werkpunten, vragen en versies</h1></header>
+<main>
+<p class="box">Wat moet er nog uitgeklaard of verbeterd worden, waar is input voor nodig, en wat is er per versie veranderd? Iedereen kan een punt toevoegen; afgewerkte punten worden afgevinkt.</p>
+
+<h2>Een punt toevoegen</h2>
+<p id="add-gh" hidden><a class="btn" id="add-link" href="#" rel="noopener">Nieuw werkpunt op GitHub</a></p>
+<p class="muted">Een vraag, idee, fout of ontbrekende informatie? <span id="add-gh-txt" hidden>Maak een werkpunt aan op GitHub (gratis account nodig). </span>Zonder GitHub-account kan je ook mailen naar <span id="contact">de beheerder</span>; die zet het dan op de lijst. Zet geen persoonsgegevens in een werkpunt: de lijst is openbaar.</p>
+<p class="muted" id="src"></p>
+
+<h2>Open punten</h2>
+<div id="open"><p class="muted">Laden…</p></div>
+
+<h2>Afgewerkt</h2>
+<div id="done"><p class="muted">Nog geen afgewerkte punten.</p></div>
+
+<h2>Versies</h2>
+<div id="versions"><p class="muted">Laden…</p></div>
+</main>
+<script src="werkpunten.js"></script>
+</body>
+</html>

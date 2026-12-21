@@ -1,0 +1,16 @@
+{
+  "_uitleg": "Varianten van dezelfde ploegnaam worden automatisch samengebracht (zie scripts/teams.py en README §9). Hier kan je dat bijsturen. 'samenvoegen': oude naam -> naam die gebruikt moet worden. 'apart_houden': namen die nooit automatisch samengevoegd mogen worden.",
+  "samenvoegen": {
+    "Floorballteam Strijtem": "GSFloorballteam Strijtem",
+    "Floorballteam Strijtem B": "GSFloorballteam Strijtem B",
+    "The Mighty Devils": "FBC The Mighty Devils Aalst",
+    "TMD Aalst": "FBC The Mighty Devils Aalst",
+    "TMD Aalst Gold": "FBC The Mighty Devils Aalst Gold",
+    "FBC Stimulo Spartans": "FBC Stimulo Denderleeuw Spartans",
+    "Union Beynoise": "Union Beynoise Unihockey",
+    "RLH B": "Les Renards de La Hulpe B",
+    "RLH Grand Cru": "Les Renards Grand Cru"
+  },
+  "apart_houden": [],
+  "_toelichting_samenvoegen": "Afkortingen en spellingvarianten van dezelfde ploeg (eerste ploeg of B-ploeg van dezelfde club, nooit tegelijk in dezelfde competitie). Nagekeken op 21/12/2026; andere naamswijzigingen (bv. IBN Brussels -> Speedhoc Brussels, Fireballs Tielt Red -> Comets) bewust niet samengevoegd."
+}
