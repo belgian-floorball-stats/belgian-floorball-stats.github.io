@@ -1,8 +1,0 @@
-# Generated output and data: never committed (contains personal data)
-_site/
-data/
-build/
-*.zip
-__pycache__/
-*.pyc
-.env

@@ -449,11 +449,16 @@ python3 -m http.server -d _site 8000                       # bekijk op http://lo
   doelsaldo, gemaakte goals. Getoetst aan de volgorde van de federatie: 179 van de 185 fases
   identiek; de rest zijn de onderbroken seizoenen 2019-20 en 2020-21 en fases die nog bezig zijn.
   Met een periode of "gespeelde score bij forfait" is het een analytische rangschikking.
-- **Scheidsrechters:** per match de twee scheidsrechters (`command: "referee"`, sinds 2002-03) en de
-  aangeduide club. Een bestaande publicatie krijgt ze stapsgewijs: elke run vult 1.500 oudere
-  matchen aan (meest recente eerst); met het veld *scheidsrechters_aanvullen* (bv. 7000) gaat het in
+- **Scheidsrechters:** per match de twee scheidsrechters (`command: "referee"`; de federatie
+  registreert ze pas vanaf 2013-14, en ook daarna niet bij elke match) en de
+  aangeduide club. Een bestaande publicatie krijgt ze stapsgewijs: elke run vult 4.000 oudere
+  matchen aan (meest recente eerst); met het veld *scheidsrechters_aanvullen* (bv. 10000) gaat het in
   één manuele run. Scheidsrechters komen uit hetzelfde register als spelers: dezelfde
-  privacyregels gelden (verwijdering, initialen voor mogelijk minderjarigen, privéprofiel).
+  privacyregels gelden (initialen voor mogelijk minderjarigen, privéprofiel); een verwijderde
+  persoon wordt als scheidsrechter weggelaten. De API geeft "id -1, N/A" als er geen (tweede)
+  scheidsrechter is: dat is geen persoon en wordt niet bewaard (vóór v1.7.1 wel, als
+  "Scheidsrechter -1"; de volgende run ruimt dat op). "RDG" bij de aangeduide club is de
+  scheidsrechtersgroep van de federatie, geen club.
 - **Powerplay:** "PP-goals per straf" = powerplaygoals gedeeld door de 2- en 5-minutenstraffen van de
   tegenstander. Dat is géén percentage geslaagde powerplays: de bron zegt niet wanneer een straf
   eindigt of of een goal ze beëindigde.

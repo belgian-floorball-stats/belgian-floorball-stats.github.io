@@ -1,7 +1,0 @@
-# Proposes (as a pull request) updates of the pinned GitHub Actions once a month.
-version: 2
-updates:
-  - package-ecosystem: github-actions
-    directory: /
-    schedule:
-      interval: monthly

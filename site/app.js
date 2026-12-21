@@ -60,7 +60,7 @@ function loadSeason(s) {
     let pen = false;
     for (const e of data.ev) { if (e[1] === 'G' || e[1] === 'O') D.cov.set(e[0], (D.cov.get(e[0]) || 0) | 1); if (e[1] === 'P') pen = true; }
     for (const l of data.lu) { D.cov.set(l[0], (D.cov.get(l[0]) || 0) | 2); if (l[6] && l[7] > 0) D.cov.set(l[0], D.cov.get(l[0]) | 4); }
-    for (const x of Array.isArray(data.rf) ? data.rf : []) if (Array.isArray(x) && x.length) { D.rf.set(+x[0], x.slice(1).map(Number).filter(Number.isFinite)); D.cov.set(+x[0], (D.cov.get(+x[0]) || 0) | 8); }
+    for (const x of Array.isArray(data.rf) ? data.rf : []) if (Array.isArray(x) && x.length) { D.rf.set(+x[0], x.slice(1).map(Number).filter(i => Number.isFinite(i) && i > 0)); D.cov.set(+x[0], (D.cov.get(+x[0]) || 0) | 8); }
     if (pen) D.penSeason.add(s);
     D.loaded.add(s);
   })().catch(err => { seasonLoads.delete(s); throw err; }));
@@ -1317,7 +1317,7 @@ function downloadIcs(ms) {
 function closeDlg() { $('#dlg').classList.remove('open'); }
 $('#dlg-x').onclick = closeDlg; $('#dlg').onclick = e => { if (e.target.id === 'dlg') closeDlg(); };
 
-// ---------- referees: who refereed which matches (federation: two referees per match, since 2002-03)
+// ---------- referees: who refereed which matches (registered by the federation from 2013-14, not for every match)
 function refStats(ms) {
   // expected penalties per match in the same season and series, to compare like with like
   const base = new Map();
@@ -1342,11 +1342,23 @@ function refStats(ms) {
 const relTxt = r => r == null ? '–' : (r > 0 ? '+' : '') + nl(r * 100, 0) + '%';
 const NUANCE = `<div class="nuance"><b>Zo lees je deze cijfers.</b> Het zijn statistieken van de matchen die een scheidsrechter of duo floot, geen beoordeling. Een straf wordt niet aan één van beide scheidsrechters toegeschreven. Veel of weinig straffen zegt niets over goed of slecht fluiten: reeks, ploegen, wedstrijdverloop en spelregeleditie spelen mee. Vergelijk daarom met <b>“t.o.v. reeks”</b>: het verschil met het gemiddelde aantal straffen in dezelfde reeksen en seizoenen. Kijk altijd naar het aantal matchen; er is bewust geen rangschikking van beste of slechtste scheidsrechters.</div>`;
 
+// referee data still being filled in: which seasons of the selection are incomplete (counts would be too low)
+const FIRST_REF_Y = 2013;  // the federation registers referees from 2013-14 on
+const rfFetched = id => !!((D.cov.get(id) || 0) & 8);
+function refGap(ms) {
+  const per = new Map(); let old = 0;
+  for (const m of played(ms)) { if (m.ff) continue; if (seasonYear(m.s) < FIRST_REF_Y) { old++; continue; } const o = per.get(m.s) || (per.set(m.s, { n: 0, f: 0 }), per.get(m.s)); o.n++; if (rfFetched(m.id)) o.f++; }
+  const gap = [...per].filter(([, o]) => o.f < o.n).sort((a, b) => bySeason(b[0], a[0]));
+  const oldTxt = old ? `<p class="note">De federatie registreert scheidsrechters pas vanaf 2013-14: de ${old} matchen van vroeger in deze selectie hebben er geen. Ook daarna ontbreken ze bij een klein deel van de matchen.</p>` : '';
+  if (!gap.length) return oldTxt;
+  const none = gap.filter(([, o]) => !o.f), part = gap.filter(([, o]) => o.f);
+  return `<div class="ffnote">⚠ <b>Scheidsrechters zijn nog niet voor alle matchen opgehaald.</b> Aantallen per scheidsrechter zijn daardoor te laag. ${part.length ? `Deels: ${part.map(([s2, o]) => `${esc(seasonName(s2))} (${o.f}/${o.n})`).join(', ')}. ` : ''}${none.length ? `Nog niets: ${none.length === 1 ? esc(seasonName(none[0][0])) : `${esc(seasonName(none[none.length - 1][0]))} tot ${esc(seasonName(none[0][0]))}`}. ` : ''}Elke update van de site vult oudere matchen aan (meest recente eerst).</div>` + oldTxt;
+}
 V.scheidsrechters = async (el) => {
   const ms = filtered();
   const RS = refStats(ms);
   if (refId) return refProfile(el, refId, RS, ms);
-  const st = sortState.refs || (sortState.refs = { min: 5, q: '' });
+  const st = sortState.refFilter || (sortState.refFilter = { min: 5, q: '' });  // not "refs": that is the state of the table with id "refs"
   const q = st.q.trim().toLowerCase();
   const refs = RS.refs.filter(r => r.m >= st.min && (!q || r.name.toLowerCase().includes(q)));
   const duos = RS.duos.filter(r => r.m >= Math.max(3, Math.min(st.min, 10)) && (!q || r.name.toLowerCase().includes(q)));
@@ -1367,7 +1379,7 @@ V.scheidsrechters = async (el) => {
     <div class="kpi"><div class="num">${RS.refs.length}</div><div class="l">scheidsrechters in de selectie</div></div>
     <div class="kpi"><div class="num">${RS.withRef}/${RS.n}</div><div class="l">matchen met geregistreerde scheidsrechters</div></div>
     <div class="kpi"><div class="num">${RS.duos.length}</div><div class="l">verschillende duo's</div></div></div>
-    ${RS.withRef < RS.n ? `<p class="note">${RS.n - RS.withRef} matchen hebben (nog) geen scheidsrechters in de data. Na een update van de site worden oudere matchen stapsgewijs aangevuld.</p>` : ''}
+    ${refGap(ms)}
     <div class="tools"><input type="search" id="rq" placeholder="Zoek scheidsrechter…" value="${esc(st.q)}" aria-label="Zoek scheidsrechter"><label class="muted" for="rmin">Minimum matchen</label><select id="rmin">${[1, 5, 10, 25, 50].map(v => `<option ${v === st.min ? 'selected' : ''}>${v}</option>`).join('')}</select><span class="muted">Klik op een naam voor het profiel.</span></div>
     <div class="card"><h3>Scheidsrechters</h3>${cap('Alle scheidsrechters met minstens het gekozen aantal matchen in de selectie.')}${t.html}</div>
     <div class="grid2"><div class="card"><h3>Duo's</h3>${cap('Scheidsrechters die samen floten, met minstens 3 (of het gekozen minimum, max. 10) matchen.')}${td.html}</div>
@@ -1389,7 +1401,7 @@ function refProfile(el, id, RS, ms) {
   const codes = new Map(), buck = [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]; let lastD = 0;
   for (const m of reg) { lastD = Math.max(lastD, m.d); for (const e of D.ev.get(m.id)) if (e[1] === 'P') { const c = offence(e[9], m.d); codes.set(c, (codes.get(c) || 0) + 1); if (e[2] >= 1 && e[2] <= 3) buck[e[2] - 1][Math.min(3, Math.floor(e[3] / 300))]++; } }
   const stt = stateStats(reg, null);
-  el.innerHTML = back + NUANCE + `<div class="card"><h2>${esc(o.name)}</h2><p class="muted" style="margin:-6px 0 12px">Scheidsrechter · ${o.nseas} seizoen(en) in de selectie · ${esc(o.levels.join(', '))}</p>
+  el.innerHTML = back + refGap(ms) + NUANCE + `<div class="card"><h2>${esc(o.name)}</h2><p class="muted" style="margin:-6px 0 12px">Scheidsrechter · ${o.nseas} seizoen(en) in de selectie · ${esc(o.levels.join(', '))}</p>
   <div class="kpis"><div class="kpi"><div class="num">${o.m}</div><div class="l">gefloten matchen</div></div><div class="kpi"><div class="num">${o.partners.size}</div><div class="l">verschillende partners</div></div>
   <div class="kpi"><div class="num">${nl(o.pm, 2)}</div><div class="l">straffen per match (${o.em} matchen met registratie)</div></div><div class="kpi"><div class="num">${relTxt(o.rel)}</div><div class="l">t.o.v. het gemiddelde in dezelfde reeksen</div></div>
   <div class="kpi"><div class="num">${pct(o.zero, o.em)}</div><div class="l">matchen zonder straf</div></div><div class="kpi"><div class="num">${pct(o.home, o.p)}</div><div class="l">van de straffen voor de thuisploeg</div></div></div></div>

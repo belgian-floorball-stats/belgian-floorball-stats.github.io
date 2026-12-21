@@ -28,6 +28,7 @@ import refclub  # noqa: E402
 from convert import clean, convert_events, convert_lineup, infer_teams, num  # noqa: E402
 
 RECENT_DAYS = 10
+FIRST_REF_YEAR = 2013  # the federation registers referees from 2013-14 on; older matches only return 'N/A'
 
 
 def norm_series(name):
@@ -180,7 +181,7 @@ def update(folder, full=False, today=None, rebuild=()):
         already known (e.g. as a player with a private profile) keeps that entry."""
         ids = []
         for x in raw if isinstance(raw, list) else []:
-            if isinstance(x, dict) and num(x.get("id")):
+            if isinstance(x, dict) and (num(x.get("id")) or 0) > 0:  # id -1 = "N/A": no (second) referee
                 rid = num(x["id"])
                 ids.append(rid)
                 if str(rid) not in players:
@@ -190,6 +191,8 @@ def update(folder, full=False, today=None, rebuild=()):
         return [mid, *ids[:4]]
 
     def fetch_ref(r):
+        if seasons.get(r[1], {}).get("y", 9999) < FIRST_REF_YEAR:
+            return None  # not registered: no request, no entry
         return bff.get("public_mt_match_get.php", {"id": r[0], "command": "referee"}) or []
 
     n_fetch = 0
@@ -215,7 +218,8 @@ def update(folder, full=False, today=None, rebuild=()):
                 new_ev, legacy = convert_events(r[0], raw_ev, codes, put_player)
                 ev += new_ev
                 lu += convert_lineup(r[0], raw_lu, legacy, put_player)
-                rf.append(put_referees(r[0], raw_rf))
+                if raw_rf is not None:
+                    rf.append(put_referees(r[0], raw_rf))
                 n_fetch += 1
             if n_fetch % 250 == 0:
                 print(f"  {n_fetch} matchverslagen opgehaald", flush=True)
@@ -230,17 +234,31 @@ def update(folder, full=False, today=None, rebuild=()):
     # ---------- referees of older matches: filled in step by step (BFF_REF_BATCH per run, most recent first)
     # so that an existing publication gets them through the normal updates, without a full rebuild
     try:
-        batch = max(0, min(10000, int(os.environ.get("BFF_REF_BATCH", "1500").strip() or 1500)))
+        batch = max(0, min(10000, int(os.environ.get("BFF_REF_BATCH", "4000").strip() or 4000)))
     except ValueError:
-        batch = 1500
+        batch = 4000
     n_ref = 0
+    # clean-up of data published before v1.7.1: the API's placeholder "id -1, N/A" (no second referee) was
+    # stored as a referee and shown as "Scheidsrechter -1"; removed referees are left out, not pseudonymised
+    n_fix = 0
+    for sid in sorted({*meta.get("evseasons", []), *upd}):
+        sd = load(folder, f"s{sid}.json", None)
+        if sd and any(i <= 0 for x in sd.get("rf", []) for i in x[1:]):
+            sd["rf"] = [[x[0], *[i for i in x[1:] if i > 0]] for x in sd["rf"]]
+            dump(folder, f"s{sid}.json", sd); n_fix += 1
+    for k in [k for k, v in players.items() if int(k) <= 0 and str(v[0]).startswith("Scheidsrechter ")]:
+        del players[k]; n_fix += 1
+    if n_fix:
+        print(f"scheidsrechters: plaatshouder 'geen scheidsrechter' (id -1) verwijderd ({n_fix} bestanden/records)")
     if batch > 0:
         have = {}
         for sid in sorted({*meta.get("evseasons", []), *upd}):
             sd = load(folder, f"s{sid}.json", None)
             if sd is not None:
                 have[sid] = (sd, {x[0] for x in sd.get("rf", [])})
-        todo = [r for r in reversed(matches) if r[10] and r[1] in have and r[0] not in have[r[1]][1]][:batch]
+        # the federation registers referees from 2013-14 on: older seasons are not asked for
+        todo = [r for r in reversed(matches) if r[10] and r[1] in have and r[0] not in have[r[1]][1]
+                and seasons.get(r[1], {}).get("y", 9999) >= FIRST_REF_YEAR][:batch]
         touched = set()
         with ThreadPoolExecutor(max_workers=3) as pool:
             for r, raw in zip(todo, pool.map(fetch_ref, todo)):
@@ -252,7 +270,8 @@ def update(folder, full=False, today=None, rebuild=()):
             sd = have[sid][0]
             sd["rf"].sort(key=lambda x: order.get(x[0], 0))
             dump(folder, f"s{sid}.json", sd)
-        left = sum(1 for r in matches if r[10] and r[1] in have and r[0] not in have[r[1]][1]) - n_ref
+        left = sum(1 for r in matches if r[10] and r[1] in have and r[0] not in have[r[1]][1]
+                   and seasons.get(r[1], {}).get("y", 9999) >= FIRST_REF_YEAR) - n_ref
         if n_ref or left:
             print(f"scheidsrechters: {n_ref} oudere matchen aangevuld, nog {left} te gaan", flush=True)
 

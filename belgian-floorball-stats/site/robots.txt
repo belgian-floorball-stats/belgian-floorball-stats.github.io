@@ -1,7 +1,0 @@
-# Belgian Floorball Stats - not meant for search engines.
-# The HTML pages carry <meta name="robots" content="noindex, nofollow, noarchive">. Crawlers must be
-# allowed to fetch them, otherwise they never see that tag (and could still list the bare URL).
-# The JSON data files cannot carry a noindex tag (GitHub Pages does not allow custom headers),
-# so crawling them is disallowed here.
-User-agent: *
-Disallow: /data/

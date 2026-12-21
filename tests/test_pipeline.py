@@ -52,7 +52,8 @@ class FakeApi:
         ref = lambda i, f, l: {"id": i, "firstname": f, "lastname": l, "contact": f"PLAYER{i}"}  # noqa: E731
         # referees: 90 is only a referee, 14 is a player with a private profile, 31 a youth player
         self.refs = {1001: [ref(90, "Rita", "Ref"), ref(91, "Old", "Whistle")], 2001: [ref(90, "Rita", "Ref"), ref(14, "Priv", "Speler")],
-                     2002: [ref(90, "Rita", "Ref")], 2101: [ref(31, "Kim", "Kind")]}
+                     2002: [ref(90, "Rita", "Ref"), {"info": "", "id": -1, "firstname": None, "lastname": None, "contact": "N/A"}],
+                     2101: [ref(31, "Kim", "Kind")]}
         # season 1 (old, legacy format), season 2 (current)
         self.seasons = [{"id": 1, "name": "Season 2011-2012", "iscurrent": False},
                         {"id": 2, "name": "Season 2026-2027", "iscurrent": True}]
@@ -177,6 +178,17 @@ class PipelineTest(unittest.TestCase):
         self.assertEqual(pl["90"], ["Ref Rita", "R. R."], "scheidsrechter die geen speler is krijgt een naam")
         self.assertEqual(pl["14"][0], "P. S.", "speler met privéprofiel blijft initialen, ook als scheidsrechter")
         self.assertEqual(pl["31"][0], pl["31"][1], "mogelijk minderjarige scheidsrechter: initialen")
+        self.assertNotIn("-1", pl, "plaatshouder 'geen scheidsrechter' (id -1) is geen persoon")
+        # data published before v1.7.1 held that placeholder: the next run removes it
+        d = read(prev, "s2.json"); d["rf"] = [x + [-1] if x[0] == 2002 else x for x in d["rf"]]
+        with open(os.path.join(prev, "s2.json"), "w") as fh:
+            json.dump(d, fh)
+        pl["-1"] = ["Scheidsrechter -1", "Scheidsrechter -1"]
+        with open(os.path.join(prev, "players.json"), "w") as fh:
+            json.dump(pl, fh)
+        quiet(update.update, prev, full=False, today=TODAY)
+        self.assertIn([2002, 90], read(prev, "s2.json")["rf"])
+        self.assertNotIn("-1", read(prev, "players.json"))
         # an older publication without referees gets them through normal updates, most recent first, in batches
         for f in ("s1.json", "s2.json"):
             d = read(prev, f); d.pop("rf", None)
@@ -192,7 +204,10 @@ class PipelineTest(unittest.TestCase):
         self.assertEqual(len(refcalls), 1, "per run maximaal BFF_REF_BATCH oudere matchen")
         self.assertNotIn(1001, refcalls, "meest recente matchen eerst")
         quiet(update.update, prev, full=False, today=datetime.date(2027, 2, 1))
-        self.assertEqual(read(prev, "s1.json")["rf"], [[1001, 90, 91]])
+        self.assertEqual(sorted(read(prev, "s2.json")["rf"]), [[2001, 90, 14], [2002, 90], [2101, 31]], "na twee runs volledig")
+        asked = [json.loads(b)["id"] for e, b in self.api.calls if e == "public_mt_match_get.php" and '"referee"' in b]
+        self.assertNotIn(1001, asked, "seizoenen vóór 2013-14 hebben geen scheidsrechters: niet gevraagd")
+        self.assertEqual(read(prev, "s1.json").get("rf", []), [])
         # a removal also applies to referees
         os.environ["VERBORGEN_SPELERS"] = "90"
         try:
@@ -201,7 +216,7 @@ class PipelineTest(unittest.TestCase):
         finally:
             os.environ.pop("VERBORGEN_SPELERS")
         self.assertEqual(errors, [])
-        self.assertNotIn(90, [i for f in ("s1.json", "s2.json") for x in read(prev, f)["rf"] for i in x[1:]])
+        self.assertNotIn(90, [i for f in ("s1.json", "s2.json") for x in read(prev, f).get("rf", []) for i in x[1:]])
         self.assertNotIn("Rita", json.dumps(read(prev, "players.json")))
 
     def test_official_prizes(self):

@@ -20,9 +20,9 @@ on:
         type: string
         default: ""
       scheidsrechters_aanvullen:
-        description: "Aantal oudere matchen waarvan de scheidsrechters opgehaald worden (standaard 1500 per run; 7000 = alles in één keer, ± 50 min)"
+        description: "Aantal oudere matchen waarvan de scheidsrechters opgehaald worden (standaard 4000 per run, ± 30 min; 10000 = alles in één keer, ± 70 min)"
         type: string
-        default: "1500"
+        default: "4000"
   push:
     branches: [main]
     paths: ["site/**", "scripts/**", "config/**", ".github/workflows/publish.yml"]
@@ -61,7 +61,7 @@ jobs:
           # volledige opbouw: trager (1,5 verzoeken/s) om de server van de federatie te sparen
           BFF_MIN_INTERVAL: ${{ inputs.volledige_opbouw && '0.67' || '0.4' }}
           # scheidsrechters van oudere matchen worden per run stapsgewijs aangevuld (meest recente eerst)
-          BFF_REF_BATCH: ${{ inputs.scheidsrechters_aanvullen || '1500' }}
+          BFF_REF_BATCH: ${{ inputs.scheidsrechters_aanvullen || '4000' }}
         run: python3 scripts/build_site.py $FULL --seizoenen "$SEIZOENEN" --out _site
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:

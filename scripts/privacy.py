@@ -109,10 +109,10 @@ def apply(folder, cfg_dir):
         for x in sd["lu"]:
             if x[2] in alias:
                 x[2] = alias[x[2]]; remapped += 1
-        for x in sd.get("rf", []):  # referees come from the same register: a removal applies to them too
-            for i in range(1, len(x)):
-                if x[i] in alias:
-                    x[i] = alias[x[i]]; remapped += 1
+        for x in sd.get("rf", []):  # referees come from the same register: a removed person is left out entirely
+            keep = [i for i in x[1:] if i not in alias]
+            remapped += len(x) - 1 - len(keep)
+            x[1:] = keep
         _dump(path, sd)
         loaded.append(sd)
     for pid in hidden:
