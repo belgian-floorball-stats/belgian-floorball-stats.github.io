@@ -11,7 +11,8 @@
     "Scheidsrechters: de federatie registreert ze pas vanaf 2013-14 (vroegere matchen geven enkel 'N/A'). Dat staat nu bij de cijfers, en oudere seizoenen worden niet meer opgevraagd. (In v1.2.1 stond verkeerdelijk 'sinds 2002-03'.)",
     "Scheidsrechters: per update worden nu 4.000 oudere matchen aangevuld (was 1.500); met 'scheidsrechters_aanvullen' = 10000 gaat alles in één run.",
     "Duidelijke waarschuwing in het tabblad en profiel Scheidsrechters zolang seizoenen nog onvolledig zijn, met per seizoen hoeveel matchen al scheidsrechters hebben.",
-    "Een verwijderde persoon wordt als scheidsrechter weggelaten in plaats van als 'verwijderde speler' getoond."
+    "Een verwijderde persoon wordt als scheidsrechter weggelaten in plaats van als 'verwijderde speler' getoond.",
+    "Overzicht: 'Ploegen in vorm' en 'Topschutters per reeks' tonen het meest recente seizoen van de selectie. Over meerdere seizoenen verschenen anders ploegen met hun laatste matchen van jaren geleden (bv. Waterloo Lions White en Speedhoc Brussels in D1)."
    ]
   },
   {
