@@ -75,6 +75,7 @@ def check(new, prev=None, cfg_dir=None):
     for sd in seasons.values():
         leaks += sum(1 for e in sd["ev"] for i in (5, 6, 7) if e[i] in hidden_set)
         leaks += sum(1 for x in sd["lu"] if x[2] in hidden_set)
+        leaks += sum(1 for x in sd.get("rf", []) for i in x[1:] if i in hidden_set)
     if leaks:
         errors.append(f"privacy: {leaks} verwijzing(en) naar een verborgen speler gevonden")
     bad_shape = sum(1 for v in players.values() if not (isinstance(v, list) and len(v) == 2 and all(isinstance(x, str) for x in v)))

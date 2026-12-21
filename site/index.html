@@ -17,19 +17,25 @@ h1,h2,h3,.num{font-family:"Arial Narrow","Roboto Condensed","Segoe UI",system-ui
 h2{font-size:26px;line-height:1.1;margin:0 0 12px}h3{font-size:20px;margin:0 0 8px}
 a{color:var(--brand2)}button,input,select{font:inherit;color:inherit}
 .scroll{overflow-x:auto}
+.scroll.tall{max-height:min(75vh,900px);overflow:auto}.scroll.tall thead th{position:sticky;top:0;z-index:1;background:var(--panel)}
+details.cov>summary{cursor:pointer;list-style:revert}details.cov[open]>summary{margin-bottom:4px}
+.spark{width:100%;height:auto;display:block}.spark text{font-size:11px;fill:var(--mute)}
+.lc{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:14px}.lc h4{margin:0 0 2px;font-size:14px}
+.rec{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:10px}.rec div{border:1px solid var(--line);border-radius:10px;padding:8px 10px}.rec b{display:block;font-size:20px}
+.nuance{border-left:4px solid var(--gold);padding:8px 12px;background:var(--panel);border-radius:6px;margin:0 0 14px;font-size:14px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
-@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+@media(max-width:600px){table{font-size:13px}body:not(.compact) .stack thead{display:none}body:not(.compact) .stack tr{display:grid;padding-block:10px}body:not(.compact) .stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}body:not(.compact) .stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}body:not(.compact) .stack td:empty{display:none}}
 </style>
 </head>
 <body>
 
 <style>
-header{background:var(--brand);color:#fff;padding:18px max(4vw,16px) 0}
+header{background:var(--brand);color:#fff;padding:12px max(4vw,16px) 0}
 .top{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:8px 24px;max-width:1240px;margin:0 auto}
-header h1{font-size:clamp(32px,5vw,46px);line-height:1.05;margin:0}
+header h1{font-size:clamp(24px,3.6vw,34px);line-height:1.05;margin:0}
 header h1 span{color:var(--gold)}
 .stamp{font-size:13px;color:#cfe3ee;text-align:right}.stamp.old{color:var(--gold);font-weight:600}.sub{font-size:13px;color:#cfe3ee;margin-top:2px}
-.filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:10px;max-width:1240px;margin:16px auto 0;padding-bottom:16px}
+.filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));gap:8px;max-width:1240px;margin:10px auto 0;padding-bottom:10px}
 .fl label,.fl .lb{display:block;font-size:13px;color:#cfe3ee;margin-bottom:4px}
 .dd{position:relative}
 .ddb,.fl input[type=date]{width:100%;min-height:44px;border:0;border-radius:8px;background:#fff;color:#1b1416;padding:8px 34px 8px 12px;text-align:left;cursor:pointer;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -44,6 +50,10 @@ header h1 span{color:var(--gold)}
 .ddp label.opt:hover{background:var(--bg)}
 .ddp .grp{font-size:12px;color:var(--mute);padding:8px 6px 2px}
 .dates{display:flex;gap:6px}
+@media(min-width:900px){.fl.per{grid-column:span 2}}
+@media(max-width:600px){.kpi .num{font-size:26px;overflow-wrap:anywhere}}
+
+.cbtn{margin-left:auto;display:flex;gap:6px}.cbtn button{border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:999px;padding:2px 10px;font-size:12px;cursor:pointer}
 .presets{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
 .presets button{border:1px solid #ffffff55;background:transparent;color:#fff;border-radius:999px;padding:3px 10px;font-size:13px;cursor:pointer}
 .presets button:hover,.presets button:focus-visible{background:#ffffff22}
@@ -63,19 +73,20 @@ nav.tabs a:focus-visible,.ddb:focus-visible,button:focus-visible{outline:3px sol
   <button class="ftoggle" id="ftoggle" type="button" aria-expanded="false" aria-controls="filters">Filters</button>
   <div class="filters" id="filters">
     <div class="fl"><span class="lb" id="lb-season">Seizoen</span><div class="dd" id="dd-season"></div></div>
+    <div class="fl"><span class="lb" id="lb-niveau">Niveau</span><div class="dd" id="dd-niveau"></div></div>
     <div class="fl"><span class="lb" id="lb-series">Reeks</span><div class="dd" id="dd-series"></div></div>
     <div class="fl"><span class="lb" id="lb-team">Ploeg</span><div class="dd" id="dd-team"></div></div>
     <div class="fl"><span class="lb" id="lb-fase">Fase</span><div class="dd" id="dd-fase"></div></div>
-    <div class="fl"><span class="lb">Periode</span>
+    <div class="fl per"><span class="lb">Periode</span>
       <div class="dates"><input type="date" id="from" aria-label="Vanaf"><input type="date" id="to" aria-label="Tot en met"></div>
       <div class="presets" id="presets"><button data-p="all">Volledig</button><button data-p="30">Laatste 30 dagen</button><button data-p="h1">Tot nieuwjaar</button><button data-p="h2">Vanaf nieuwjaar</button></div>
     </div>
   </div>
   <nav class="tabs" id="tabs" aria-label="Weergaven">
-    <a href="#overzicht">Overzicht</a><a href="#klassement">Klassement</a><a href="#matchen">Matchen</a><a href="#ploegen">Ploegen</a><a href="#clubs">Clubs</a><a href="#spelers">Spelers</a><a href="#keepers">Keepers</a><a href="#straffen">Straffen</a><a href="#arbitrage">Arbitrage</a><a href="#speler">Spelersprofiel</a>
+    <a href="#overzicht">Overzicht</a><a href="#klassement">Klassement</a><a href="#matchen">Matchen</a><a href="#ploegen">Ploegen</a><a href="#clubs">Clubs</a><a href="#spelers">Spelers</a><a href="#keepers">Keepers</a><a href="#straffen">Straffen</a><a href="#arbitrage">Arbitrage</a><a href="#scheidsrechters">Scheidsrechters</a><a href="#speler">Spelersprofiel</a><a href="#historiek">Historiek</a>
   </nav>
 </header>
-<div class="chips" id="chips"></div>
+<div class="chips"><span id="chips"></span><span class="cbtn"><button id="fcompact" class="only-m" type="button" title="Toon of verberg de minder belangrijke kolommen in tabellen">Alle kolommen</button><button id="freset" type="button">Wis filters</button><button id="fshare" type="button" title="Kopieert een link met deze filters en dit tabblad">Kopieer link</button></span></div>
 
 <style>
 main{max-width:1240px;margin:0 auto;padding:16px max(4vw,16px) 48px}
@@ -144,6 +155,34 @@ svg text{fill:var(--mute);font-size:11px}
 .cov.info{background:light-dark(#eef5f9,#13232c);border-color:light-dark(#bcd6e4,#2a4654)}
 .h2h th,.h2h td{font-size:12px;padding:4px 6px;text-align:center;white-space:nowrap}.h2h tbody th{text-align:left;max-width:14em;overflow:hidden;text-overflow:ellipsis}.h2h .vt{display:inline-block;max-width:6.5em;overflow:hidden;text-overflow:ellipsis;vertical-align:bottom}
 select#clubsel{max-width:100%}
+.only-m{display:none}
+/* ---------- phones */
+@media(max-width:600px){
+  .only-m{display:inline-block}
+  body.compact .mx{display:none}
+  body.compact td.l{max-width:11em;overflow-wrap:anywhere}
+  nav.tabs{scroll-snap-type:x proximity;-webkit-mask-image:linear-gradient(90deg,#000 88%,transparent);mask-image:linear-gradient(90deg,#000 88%,transparent)}
+  nav.tabs a{padding:12px 11px;scroll-snap-align:center;min-height:44px;display:flex;align-items:center}
+  .bars .row{grid-template-columns:minmax(0,8.5em) minmax(0,1fr) auto;font-size:13px}
+  .presets button,.cbtn button{min-height:36px;padding:4px 12px}
+  .chips{align-items:center}.cbtn{flex-wrap:wrap;justify-content:flex-end}
+  .tools{flex-wrap:wrap}.tools input[type=search]{flex:1 1 100%;min-height:44px}.tools select{min-height:40px}
+  .dates input{min-height:44px}
+  .dlg{padding:0}.dlg .box{border-radius:0;min-height:100vh;padding:14px 12px}
+  .dlg h2 .num{font-size:30px!important}
+  details.cov>summary{min-height:32px}
+  .scroll:not(.tall) table:not(.stack){font-size:12px}
+  .rec{grid-template-columns:1fr 1fr}.rec b{font-size:17px}
+  .card{padding:14px 12px}
+  .lc{grid-template-columns:1fr}
+}
+/* scroll hint: a soft shadow on the side where a wide table continues */
+.scroll{background:linear-gradient(90deg,var(--panel) 30%,transparent) left/24px 100% no-repeat local,linear-gradient(270deg,var(--panel) 30%,transparent) right/24px 100% no-repeat local,radial-gradient(farthest-side at 0 50%,#0003,transparent) left/10px 100% no-repeat scroll,radial-gradient(farthest-side at 100% 50%,#0003,transparent) right/10px 100% no-repeat scroll}
+details.cov>summary{padding:6px 0}
+@media(pointer:coarse),(max-width:1024px){details>summary{min-height:40px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}#pall{width:24px;height:24px}}
+input[type=checkbox]{width:20px;height:20px;vertical-align:middle}
+/* ---------- tablets */
+@media(min-width:601px) and (max-width:1024px){.presets button,.cbtn button{min-height:36px;padding:4px 12px}nav.tabs a{padding:12px 10px}.bars .row{grid-template-columns:minmax(0,10em) minmax(0,1fr) auto}}
 </style>
 <main id="main"><p class="load" id="loadmsg">Statistieken worden geladen…</p></main>
 

@@ -1,0 +1,27 @@
+# Offline tests of the data pipeline (fake API, fictitious data) and a syntax check of the website.
+# Runs on every change and pull request; has no access to secrets and publishes nothing.
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions: {}
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Pipeline-tests
+        run: python3 -m unittest discover -s tests -v
+      - name: Syntaxcontrole website
+        run: |
+          node --check site/app.js
+          python3 -c "import json; json.load(open('config/instellingen.json'))"

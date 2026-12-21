@@ -48,6 +48,10 @@ class FakeApi:
     def __init__(self):
         self.calls = []
         self.down = False
+        ref = lambda i, f, l: {"id": i, "firstname": f, "lastname": l, "contact": f"PLAYER{i}"}  # noqa: E731
+        # referees: 90 is only a referee, 14 is a player with a private profile, 31 a youth player
+        self.refs = {1001: [ref(90, "Rita", "Ref"), ref(91, "Old", "Whistle")], 2001: [ref(90, "Rita", "Ref"), ref(14, "Priv", "Speler")],
+                     2002: [ref(90, "Rita", "Ref")], 2101: [ref(31, "Kim", "Kind")]}
         # season 1 (old, legacy format), season 2 (current)
         self.seasons = [{"id": 1, "name": "Season 2011-2012", "iscurrent": False},
                         {"id": 2, "name": "Season 2026-2027", "iscurrent": True}]
@@ -118,6 +122,8 @@ class FakeApi:
         if endpoint == "public_halls_getinfo.php":
             return [{"id": body["hall"], "name": "Sporthal Test"}]
         if endpoint == "public_mt_match_get.php":
+            if body["command"] == "referee":
+                return copy.deepcopy(self.refs.get(body["id"], []))
             src = self.events if body["command"] == "event" else self.lineups
             return copy.deepcopy(src.get(body["id"], []))
         raise AssertionError("onverwacht endpoint " + endpoint)
@@ -155,6 +161,41 @@ class PipelineTest(unittest.TestCase):
         return check_data.check(folder, None, self.cfg)
 
     # ---------------------------------------------------------------- tests
+    def test_referees_names_privacy_and_backfill(self):
+        prev = os.path.join(self.tmp, "prev")
+        self.assertEqual(self.build(prev, full=True)[0], [])
+        s2, pl = read(prev, "s2.json"), read(prev, "players.json")
+        self.assertEqual(sorted(s2["rf"]), [[2001, 90, 14], [2002, 90], [2101, 31]])
+        self.assertEqual(pl["90"], ["Ref Rita", "R. R."], "scheidsrechter die geen speler is krijgt een naam")
+        self.assertEqual(pl["14"][0], "P. S.", "speler met privéprofiel blijft initialen, ook als scheidsrechter")
+        self.assertEqual(pl["31"][0], pl["31"][1], "mogelijk minderjarige scheidsrechter: initialen")
+        # an older publication without referees gets them through normal updates, most recent first, in batches
+        for f in ("s1.json", "s2.json"):
+            d = read(prev, f); d.pop("rf", None)
+            with open(os.path.join(prev, f), "w") as fh:
+                json.dump(d, fh)
+        self.api.calls.clear()
+        os.environ["BFF_REF_BATCH"] = "1"
+        try:
+            quiet(update.update, prev, full=False, today=datetime.date(2027, 2, 1))
+        finally:
+            os.environ.pop("BFF_REF_BATCH")
+        refcalls = [json.loads(b)["id"] for e, b in self.api.calls if e == "public_mt_match_get.php" and '"referee"' in b]
+        self.assertEqual(len(refcalls), 1, "per run maximaal BFF_REF_BATCH oudere matchen")
+        self.assertNotIn(1001, refcalls, "meest recente matchen eerst")
+        quiet(update.update, prev, full=False, today=datetime.date(2027, 2, 1))
+        self.assertEqual(read(prev, "s1.json")["rf"], [[1001, 90, 91]])
+        # a removal also applies to referees
+        os.environ["VERBORGEN_SPELERS"] = "90"
+        try:
+            quiet(privacy.apply, prev, self.cfg)
+            errors, _ = check_data.check(prev, None, self.cfg)
+        finally:
+            os.environ.pop("VERBORGEN_SPELERS")
+        self.assertEqual(errors, [])
+        self.assertNotIn(90, [i for f in ("s1.json", "s2.json") for x in read(prev, f)["rf"] for i in x[1:]])
+        self.assertNotIn("Rita", json.dumps(read(prev, "players.json")))
+
     def test_full_build_and_conversion(self):
         d = os.path.join(self.tmp, "d")
         errors, _ = self.build(d, full=True)
@@ -447,6 +488,7 @@ class ApiClientTest(unittest.TestCase):
                 pass
         srv = http.server.HTTPServer(("127.0.0.1", 0), H)
         threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.server_close)  # cleanups run last-in-first-out: stop serving, then close the socket
         self.addCleanup(srv.shutdown)
         return f"http://127.0.0.1:{srv.server_port}/", hits
 

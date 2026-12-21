@@ -76,6 +76,7 @@ def get(endpoint, body=None, method="POST"):
                 txt = r.read().decode("utf-8", "replace")
             break
         except urllib.error.HTTPError as e:
+            e.close()  # an HTTPError holds the open response
             if e.code in STOP_CODES:  # rate limiting or access refused: stop everything, do not retry
                 _stopped[0] = True
                 raise ApiError(f"de API weigert of beperkt de toegang (HTTP {e.code}); alle verzoeken gestopt") from None

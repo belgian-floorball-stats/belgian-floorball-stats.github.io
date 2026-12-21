@@ -21,7 +21,7 @@ jobs:
           persist-credentials: false
       - name: Pipeline-tests
         run: python3 -m unittest discover -s tests -v
-      - name: Syntaxcontrole website
+      - name: Syntaxcontrole website en configuratie
         run: |
-          node --check site/app.js
-          python3 -c "import json; json.load(open('config/instellingen.json'))"
+          for f in site/*.js; do node --check "$f"; done
+          for f in config/*.json site/*.json; do python3 -c "import json,sys; json.load(open(sys.argv[1]))" "$f"; done

@@ -1,38 +1,134 @@
 {
-  "uitleg": "Versielog. Voeg bovenaan een nieuwe versie toe; 'issues' verwijst naar de nummers van de werkpunten die ermee afgewerkt zijn.",
-  "versies": [
-    {"versie": "1.2.0", "datum": "2026-12-21", "issues": [], "wijzigingen": [
-      "Nieuwe filter Fase: reguliere competitie, groepsfase (oost/west), tweede fase (top/bottom), kwalificatie, play-offs (titel), promotie/degradatie en beker. De fase staat ook bij elke match en elk klassement.",
-      "Melding 'Opbouw van de competitie' als een selectie meerdere fases mengt, of jeugdcategorieën van voor en na 2012-13 (U12/U15/U18 werd U13/U16/U19).",
-      "Ploegnamen: afkortingen en spellingvarianten samengebracht (bv. TMD Aalst = FBC The Mighty Devils Aalst, Floorballteam Strijtem = GSFloorballteam Strijtem).",
-      "Een match die de federatie twee keer invoerde (één keer als forfait) telt nog maar één keer, zoals in haar klassement; lege dubbele kopieën van gespeelde matchen worden verborgen.",
-      "Tijdstippen die als lopende matchtijd ingevoerd waren (bv. 34:12 in de 2e periode) worden omgerekend naar de tijd binnen de periode.",
-      "Straffen zonder strafcode heten 'geen strafcode opgegeven'."
-    ]},
-    {"versie": "1.1.1", "datum": "2026-12-21", "issues": [], "wijzigingen": [
-      "Gemiste strafslagen waarbij de federatie nog een straftype had laten staan (bv. MP of B2), telden als straf. Ze tellen nu als gemiste strafslag. In Adults D1 waren dat 4 valse matchstraffen en 2 valse 2-minutenstraffen."
-    ]},
-    {"versie": "1.1.0", "datum": "2026-12-21", "issues": [], "wijzigingen": [
-      "Nieuw tabblad Clubs: alle ploegen van een club per seizoen en reeks, plaats in het klassement, spelers per seizoen (senioren en jeugd), resultaten, topschutters en meeste matchen.",
-      "Nieuw tabblad Arbitrage: straffen per match per seizoen (thuis/uit), straffen naargelang de stand, aangeduide scheidsrechtersclub, matchen met de meeste straffen, strafcodes per seizoen.",
-      "Ploegen: wedstrijdverloop (eerste goal, voorsprong na 2 periodes, nipte matchen, slotfase) en onderlinge duels.",
-      "Overzicht: competitie per seizoen (spanning, aantal spelers, volledigheid van de verslagen, straffen, powerplay).",
-      "Spelersprofiel: rang in de reeks per seizoen en assistpartners.",
-      "Elke grafiek heeft een korte uitleg; ploegen tonen het aantal matchen en seizoenen in de selectie.",
-      "Lange namen lopen over twee regels en zijn volledig zichtbaar bij aanwijzen of selecteren.",
-      "Bij een match staat de aangeduide scheidsrechtersclub (nooit namen van scheidsrechters).",
-      "Goals met een gecombineerde code (bv. PP+WG) tellen mee als powerplaygoal.",
-      "Pagina Werkpunten, vragen en versies."
-    ]},
-    {"versie": "1.0.0", "datum": "", "issues": [], "wijzigingen": [
-      "Alle reeksen en seizoenen vanaf 2002-03, met filters op seizoen, reeks, ploeg en periode.",
-      "Totalen en per match, deelname en seizoenen per speler en ploeg.",
-      "Officiële IFF-benamingen van strafcodes per spelregeleditie.",
-      "Onduidelijke forfaits gemarkeerd, met de technische reden.",
-      "Publicatie via GitHub Pages zonder gegevens in git, dagelijkse updates, privacymaatregelen voor jeugdspelers en verwijderingsverzoeken."
-    ]},
-    {"versie": "0.x", "datum": "", "issues": [], "wijzigingen": [
-      "Eerste grafieken en pdf-rapport voor Adults D1; daarna een interactieve pagina voor alle reeksen."
-    ]}
-  ]
+ "uitleg": "Versielog. Voeg bovenaan een nieuwe versie toe; 'issues' verwijst naar de nummers van de werkpunten die ermee afgewerkt zijn.",
+ "versies": [
+  {
+   "versie": "1.6.1",
+   "datum": "2026-12-21",
+   "issues": [],
+   "wijzigingen": [
+    "Smartphone: compacte tabellen (enkel naam en kerncijfers, dichte rijen i.p.v. gestapelde kaarten); knop 'Alle kolommen' toont alles, keuze wordt onthouden.",
+    "Smartphone en tablet: grotere aanraakzones voor knoppen, uitklapbare opmerkingen en vinkjes; dialoog met matchdetails schermvullend.",
+    "Tabbladen scrollen horizontaal met snap; het actieve tabblad wordt automatisch in beeld gecentreerd.",
+    "Filterknop toont het aantal actieve filters.",
+    "Brede tabellen tonen een schaduw aan de kant waar nog kolommen volgen."
+   ]
+  },
+  {
+   "versie": "1.6.0",
+   "datum": "2026-12-21",
+   "issues": [],
+   "wijzigingen": [
+    "Nieuw tabblad Historiek (alle seizoenen): trends per seizoen als lijngrafieken (clubs, ploegen, spelers, scheidsrechters, goals en straffen per match, nipte en ruime uitslagen, forfaits, competitieve balans), met markering van registratiewijzigingen.",
+    "Kampioenen per seizoen (winnaar van de laatste play-offmatch, anders eerste in het klassement) en records (grootste overwinning, meeste goals, topschutters aller tijden, langst actieve clubs)."
+   ]
+  },
+  {
+   "versie": "1.5.0",
+   "datum": "2026-12-21",
+   "issues": [],
+   "wijzigingen": [
+    "Spelersprofiel: records (meeste goals en punten in één match), hattricks, langste reeks met een punt, vorm over de laatste 5 en 10 matchen, beslissende goals, goals volgens stand, prestaties per tegenstander en spelers naast elkaar vergelijken.",
+    "Keepers in het profiel: shutouts, vorm (reddingspercentage laatste 5), reddingspercentage per tegenstander.",
+    "Ploegprofiel (bij één gekozen ploeg): vorm, langste winst-, verlies- en ongeslagen reeks, grootste overwinning en nederlaag, reeks en plaats per seizoen (promoties en degradaties)."
+   ]
+  },
+  {
+   "versie": "1.4.0",
+   "datum": "2026-12-21",
+   "issues": [],
+   "wijzigingen": [
+    "Nieuw tabblad Scheidsrechters: lijst met gefloten matchen, seizoenen, reeksen, partners, straffen en strafminuten per match, verschil met het gemiddelde in dezelfde reeksen, matchen zonder straf en aandeel thuisploeg; duo's; actieve scheidsrechters per seizoen.",
+    "Profiel per scheidsrechter: per seizoen, reeksen, partners, strafcodes, straffen per periode en naar stand, gefloten matchen.",
+    "Nuancering bij elke weergave: statistieken van gefloten matchen, geen beoordeling of rangschikking."
+   ]
+  },
+  {
+   "versie": "1.3.0",
+   "datum": "2026-12-21",
+   "issues": [],
+   "wijzigingen": [
+    "Filter Niveau (senioren, jeugd, dames, beker) met melding als een selectie niveaus mengt.",
+    "Filters en tabblad staan in de link (deelbaar), knoppen 'Wis filters' en 'Kopieer link'.",
+    "Compactere hoofding; meldingen over dekking en fases zijn uitklapbaar; vaste tabelhoofdingen bij lange tabellen; uitleg bij afkortingen in kolomhoofdingen.",
+    "Overzicht: laatste speeldag, ploegen in vorm, topschutters per reeks.",
+    "Klassement: punten per match en winst %, volgorde van de vorm uitgelegd, thuis- en uitklassement.",
+    "Matchverslag: scoreverloop met straffen, grootste voorsprong, tijd op voorsprong, onderlinge duels en link naar het officiële verslag.",
+    "Kalender (.ics) van de nog te spelen matchen van een selectie.",
+    "De toestemmingsstatus van de federatie staat enkel nog in de privacyverklaring."
+   ]
+  },
+  {
+   "versie": "1.2.1",
+   "datum": "2026-12-21",
+   "issues": [],
+   "wijzigingen": [
+    "Klassement: bij gelijke punten dezelfde volgorde als de federatie (overwinningen, onderling resultaat, doelsaldo, goals). Getoetst: 179 van de 185 fases identiek.",
+    "Officieel klassement en analytische rangschikking (eigen periode, alle fases samen, Ploegen-tabel) duidelijk onderscheiden.",
+    "Ploegidentiteit = naam + categorie: jeugd- en damesploegen met dezelfde naam als de eerste ploeg tellen niet meer samen, bv. 'Juventus Floorball Club (U16)'.",
+    "Scheidsrechters per match (beschikbaar sinds 2002-03), getoond in het matchverslag; oudere matchen worden per run aangevuld.",
+    "Datadekking per seizoen met teller en noemer (verslag, opstelling, tijden, keepers, scheidsrechters, club); forfaits apart vermeld.",
+    "Powerplay heet nu 'PP-goals per straf' (geen percentage geslaagde powerplays).",
+    "Matchen: nog te spelen eerstvolgende eerst, gespeelde meest recente eerst.",
+    "Publicatie enkel na geslaagde tests; syntaxcontrole van alle JavaScript- en JSON-bestanden; SECURITY.md; rollbackprocedure met privacy."
+   ]
+  },
+  {
+   "versie": "1.2.0",
+   "datum": "2026-12-21",
+   "issues": [],
+   "wijzigingen": [
+    "Nieuwe filter Fase: reguliere competitie, groepsfase (oost/west), tweede fase (top/bottom), kwalificatie, play-offs (titel), promotie/degradatie en beker. De fase staat ook bij elke match en elk klassement.",
+    "Melding 'Opbouw van de competitie' als een selectie meerdere fases mengt, of jeugdcategorieën van voor en na 2012-13 (U12/U15/U18 werd U13/U16/U19).",
+    "Ploegnamen: afkortingen en spellingvarianten samengebracht (bv. TMD Aalst = FBC The Mighty Devils Aalst, Floorballteam Strijtem = GSFloorballteam Strijtem).",
+    "Een match die de federatie twee keer invoerde (één keer als forfait) telt nog maar één keer, zoals in haar klassement; lege dubbele kopieën van gespeelde matchen worden verborgen.",
+    "Tijdstippen die als lopende matchtijd ingevoerd waren (bv. 34:12 in de 2e periode) worden omgerekend naar de tijd binnen de periode.",
+    "Straffen zonder strafcode heten 'geen strafcode opgegeven'."
+   ]
+  },
+  {
+   "versie": "1.1.1",
+   "datum": "2026-12-21",
+   "issues": [],
+   "wijzigingen": [
+    "Gemiste strafslagen waarbij de federatie nog een straftype had laten staan (bv. MP of B2), telden als straf. Ze tellen nu als gemiste strafslag. In Adults D1 waren dat 4 valse matchstraffen en 2 valse 2-minutenstraffen."
+   ]
+  },
+  {
+   "versie": "1.1.0",
+   "datum": "2026-12-21",
+   "issues": [],
+   "wijzigingen": [
+    "Nieuw tabblad Clubs: alle ploegen van een club per seizoen en reeks, plaats in het klassement, spelers per seizoen (senioren en jeugd), resultaten, topschutters en meeste matchen.",
+    "Nieuw tabblad Arbitrage: straffen per match per seizoen (thuis/uit), straffen naargelang de stand, aangeduide scheidsrechtersclub, matchen met de meeste straffen, strafcodes per seizoen.",
+    "Ploegen: wedstrijdverloop (eerste goal, voorsprong na 2 periodes, nipte matchen, slotfase) en onderlinge duels.",
+    "Overzicht: competitie per seizoen (spanning, aantal spelers, volledigheid van de verslagen, straffen, powerplay).",
+    "Spelersprofiel: rang in de reeks per seizoen en assistpartners.",
+    "Elke grafiek heeft een korte uitleg; ploegen tonen het aantal matchen en seizoenen in de selectie.",
+    "Lange namen lopen over twee regels en zijn volledig zichtbaar bij aanwijzen of selecteren.",
+    "Bij een match staat de aangeduide scheidsrechtersclub (nooit namen van scheidsrechters).",
+    "Goals met een gecombineerde code (bv. PP+WG) tellen mee als powerplaygoal.",
+    "Pagina Werkpunten, vragen en versies."
+   ]
+  },
+  {
+   "versie": "1.0.0",
+   "datum": "",
+   "issues": [],
+   "wijzigingen": [
+    "Alle reeksen en seizoenen vanaf 2002-03, met filters op seizoen, reeks, ploeg en periode.",
+    "Totalen en per match, deelname en seizoenen per speler en ploeg.",
+    "Officiële IFF-benamingen van strafcodes per spelregeleditie.",
+    "Onduidelijke forfaits gemarkeerd, met de technische reden.",
+    "Publicatie via GitHub Pages zonder gegevens in git, dagelijkse updates, privacymaatregelen voor jeugdspelers en verwijderingsverzoeken."
+   ]
+  },
+  {
+   "versie": "0.x",
+   "datum": "",
+   "issues": [],
+   "wijzigingen": [
+    "Eerste grafieken en pdf-rapport voor Adults D1; daarna een interactieve pagina voor alle reeksen."
+   ]
+  }
+ ]
 }

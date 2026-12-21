@@ -25,7 +25,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import bff  # noqa: E402
 import refclub  # noqa: E402
-from convert import clean, convert_events, convert_lineup, infer_teams  # noqa: E402
+from convert import clean, convert_events, convert_lineup, infer_teams, num  # noqa: E402
 
 RECENT_DAYS = 10
 
@@ -175,10 +175,28 @@ def update(folder, full=False, today=None, rebuild=()):
         if str(pid) not in players or not disp.startswith("Speler"):
             players[str(pid)] = [disp, initials]
 
+    def put_referees(mid, raw):
+        """[mid, referee ids…]; referees are persons from the same register as players. A referee who is
+        already known (e.g. as a player with a private profile) keeps that entry."""
+        ids = []
+        for x in raw if isinstance(raw, list) else []:
+            if isinstance(x, dict) and num(x.get("id")):
+                rid = num(x["id"])
+                ids.append(rid)
+                if str(rid) not in players:
+                    first, last = clean(x.get("firstname")), clean(x.get("lastname"))
+                    initials = " ".join(f"{c[0]}." for c in (first, last) if c) or f"Scheidsrechter {rid}"
+                    players[str(rid)] = [f"{last} {first}".strip() or initials, initials]
+        return [mid, *ids[:4]]
+
+    def fetch_ref(r):
+        return bff.get("public_mt_match_get.php", {"id": r[0], "command": "referee"}) or []
+
     n_fetch = 0
     for sid in sorted(upd):
         again = full or sid in rebuild_ids
         sd = load(folder, f"s{sid}.json", {"ev": [], "lu": []}) if not again else {"ev": [], "lu": []}
+        rf = [x for x in sd.get("rf", [])]
         todo = [r for r in new_rows.values() if r[1] == sid and r[10] and r[0] in order
                 and (again or r[0] not in prev_played or int(r[4] or 0) >= recent)]
         redo = {r[0] for r in todo}
@@ -186,14 +204,18 @@ def update(folder, full=False, today=None, rebuild=()):
         lu = [x for x in sd["lu"] if x[0] not in redo]
         todo.sort(key=lambda r: order[r[0]])
 
+        rf = [x for x in rf if x[0] not in redo]
+
         def fetch(r):  # network only; the shared limiter in bff keeps the total at 2.5 requests/s
             return (bff.get("public_mt_match_get.php", {"id": r[0], "command": "event"}) or [],
-                    bff.get("public_mt_match_get.php", {"id": r[0], "command": "player"}) or [])
+                    bff.get("public_mt_match_get.php", {"id": r[0], "command": "player"}) or [],
+                    fetch_ref(r))
         with ThreadPoolExecutor(max_workers=3) as pool:
-            for r, (raw_ev, raw_lu) in zip(todo, pool.map(fetch, todo)):
+            for r, (raw_ev, raw_lu, raw_rf) in zip(todo, pool.map(fetch, todo)):
                 new_ev, legacy = convert_events(r[0], raw_ev, codes, put_player)
                 ev += new_ev
                 lu += convert_lineup(r[0], raw_lu, legacy, put_player)
+                rf.append(put_referees(r[0], raw_rf))
                 n_fetch += 1
             if n_fetch % 250 == 0:
                 print(f"  {n_fetch} matchverslagen opgehaald", flush=True)
@@ -202,7 +224,37 @@ def update(folder, full=False, today=None, rebuild=()):
         infer_teams(ev, lu, minfo)
         ev.sort(key=lambda e: order.get(e[0], 0))  # stable: keeps the report order within a match
         lu.sort(key=lambda x: order.get(x[0], 0))
-        dump(folder, f"s{sid}.json", {"ev": ev, "lu": lu})
+        rf.sort(key=lambda x: order.get(x[0], 0))
+        dump(folder, f"s{sid}.json", {"ev": ev, "lu": lu, "rf": rf})
+
+    # ---------- referees of older matches: filled in step by step (BFF_REF_BATCH per run, most recent first)
+    # so that an existing publication gets them through the normal updates, without a full rebuild
+    try:
+        batch = max(0, min(10000, int(os.environ.get("BFF_REF_BATCH", "1500").strip() or 1500)))
+    except ValueError:
+        batch = 1500
+    n_ref = 0
+    if batch > 0:
+        have = {}
+        for sid in sorted({*meta.get("evseasons", []), *upd}):
+            sd = load(folder, f"s{sid}.json", None)
+            if sd is not None:
+                have[sid] = (sd, {x[0] for x in sd.get("rf", [])})
+        todo = [r for r in reversed(matches) if r[10] and r[1] in have and r[0] not in have[r[1]][1]][:batch]
+        touched = set()
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            for r, raw in zip(todo, pool.map(fetch_ref, todo)):
+                have[r[1]][0].setdefault("rf", []).append(put_referees(r[0], raw))
+                touched.add(r[1]); n_ref += 1
+                if n_ref % 500 == 0:
+                    print(f"  scheidsrechters: {n_ref} matchen aangevuld", flush=True)
+        for sid in touched:
+            sd = have[sid][0]
+            sd["rf"].sort(key=lambda x: order.get(x[0], 0))
+            dump(folder, f"s{sid}.json", sd)
+        left = sum(1 for r in matches if r[10] and r[1] in have and r[0] not in have[r[1]][1]) - n_ref
+        if n_ref or left:
+            print(f"scheidsrechters: {n_ref} oudere matchen aangevuld, nog {left} te gaan", flush=True)
 
     used = sorted({r[1] for r in matches}, key=lambda s: seasons.get(s, {}).get("y", 0))
     old = {s["id"]: s for s in meta["seasons"]}

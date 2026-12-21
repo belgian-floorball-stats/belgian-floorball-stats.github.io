@@ -30,7 +30,7 @@
       const tt = el('span', 'tt', p.titel); body.append(tt);
       if (p.nr && repo) { body.append(' '); const a = el('a', null, '#' + p.nr); a.href = `https://github.com/${repo}/issues/${p.nr}`; a.rel = 'noopener'; body.append(a); }
       const meta = el('div');
-      for (const l of (p.status === 'open' ? [] : [p.soort]).concat(p.labels || [])) meta.append(el('span', 'tg', l));
+      for (const l of [p.soort].concat((p.labels || []).filter(x => !/^v\d+\.\d+(\.\d+)?$|^later$/.test(x)))) meta.append(el('span', 'tg', l));
       const info = [];
       if (p.aangemaakt) info.push('sinds ' + dmy(p.aangemaakt));
       if (p.status === 'afgewerkt') info.push('afgewerkt' + (p.gesloten ? ' op ' + dmy(p.gesloten) : '') + (fixedIn.has(p.nr) ? ' in versie ' + fixedIn.get(p.nr) : ''));
@@ -44,7 +44,13 @@
     const open = pts.filter(p => p.status === 'open'), done = pts.filter(p => p.status !== 'open').sort((a, b) => (b.gesloten || '').localeCompare(a.gesloten || ''));
     const O = document.getElementById('open'); O.replaceChildren();
     if (!open.length) O.append(el('p', 'muted', 'Geen open punten.'));
-    for (const s of ORDER) { const g = open.filter(p => (ORDER.includes(p.soort) ? p.soort : 'Overig') === s); if (!g.length) continue; O.append(el('h3', null, `${s} (${g.length})`)); g.forEach(p => O.append(item(p))); }
+    // grouped by planned release (label v1.2.1, …, later) when present, otherwise by type
+    const rel = p => (p.labels || []).find(l => /^v\d+\.\d+(\.\d+)?$|^later$/.test(l)) || '';
+    const rels = [...new Set(open.map(rel).filter(Boolean))].sort((a, b) => a === 'later' ? 1 : b === 'later' ? -1 : a.localeCompare(b, 'en', { numeric: true }));
+    const bySoort = (a, b) => (ORDER.indexOf(a.soort) + 1 || 99) - (ORDER.indexOf(b.soort) + 1 || 99);
+    for (const r of rels) { const g = open.filter(p => rel(p) === r).sort(bySoort); O.append(el('h3', null, `${r === 'later' ? 'Later' : 'Release ' + r} (${g.length})`)); g.forEach(p => O.append(item(p))); }
+    const rest = open.filter(p => !rel(p));
+    for (const s of ORDER) { const g = rest.filter(p => (ORDER.includes(p.soort) ? p.soort : 'Overig') === s); if (!g.length) continue; O.append(el('h3', null, `${rels.length ? 'Zonder release · ' : ''}${s} (${g.length})`)); g.forEach(p => O.append(item(p))); }
     if (done.length) { const Dn = document.getElementById('done'); Dn.replaceChildren(); done.forEach(p => Dn.append(item(p))); }
 
     const V = document.getElementById('versions'); V.replaceChildren();

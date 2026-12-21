@@ -107,6 +107,7 @@ def fetch(url, attempts=4):
             with urllib.request.urlopen(req, timeout=60) as r:
                 return r.read()
         except urllib.error.HTTPError as e:
+            e.close()  # an HTTPError holds the open response
             if e.code == 404 or i == attempts - 1:
                 raise
         except Exception:

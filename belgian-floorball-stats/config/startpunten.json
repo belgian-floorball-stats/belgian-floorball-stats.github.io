@@ -1,0 +1,97 @@
+{
+ "uitleg": "Startlijst van werkpunten. Wordt getoond zolang de site niet aan GitHub Issues gekoppeld is, en de workflow 'Startpunten aanmaken' zet ze eenmalig om naar issues. Daarna is GitHub Issues de enige lijst.",
+ "punten": [
+  {
+   "titel": "Toestemming van Floorball Belgium vragen voor het hergebruik van de wedstrijdgegevens",
+   "soort": "Input nodig",
+   "labels": [
+    "federatie"
+   ],
+   "toelichting": "Daarna config/instellingen.json bijwerken (toestemming_federatie)."
+  },
+  {
+   "titel": "Beheerder en contactadres invullen in config/instellingen.json",
+   "soort": "Input nodig",
+   "labels": [],
+   "toelichting": "Nodig voor de privacyverklaring en verwijderingsverzoeken."
+  },
+  {
+   "titel": "IFF-strafcodes van editie 2010 aanvullen (wedstrijdblad of Rules of the Game 2010)",
+   "soort": "Input nodig",
+   "labels": [
+    "spelregels"
+   ],
+   "toelichting": "Geldt voor 2013-14, het eerste seizoen met straffen. Nu worden de namen van 2014 gebruikt."
+  },
+  {
+   "titel": "IFF-strafcodes van editie 2026 aanvullen (nieuw wedstrijdblad)",
+   "soort": "Input nodig",
+   "labels": [
+    "spelregels"
+   ],
+   "toelichting": "Nu worden de namen van 2022 gebruikt."
+  },
+  {
+   "titel": "Samengevoegde en niet-samengevoegde ploegnamen nakijken",
+   "soort": "Input nodig",
+   "labels": [
+    "ploegnamen"
+   ],
+   "toelichting": "Afkortingen zijn al samengebracht (TMD Aalst, Floorballteam Strijtem, RLH, Union Beynoise, Stimulo Spartans). Nog te beslissen: echte naamswijzigingen zoals IBN Brussels → Speedhoc Brussels, FBC Stimulo → FBC Stimulo Denderleeuw, The Flo-Mark Bullets → Flo-Mark Bullets Oostrozebeke, Fireballs Tielt Red/Black → Comets/Meteors. Aanpassen in config/ploegnamen.json."
+  },
+  {
+   "titel": "Forfaits met een gespeelde score bevestigen bij de federatie (bv. Aalst – Flo-Mark)",
+   "soort": "Vraag",
+   "labels": [
+    "federatie"
+   ],
+   "toelichting": "Op de site gemarkeerd met 'forfait? ⚠'."
+  },
+  {
+   "titel": "Kleine verschillen in 3 klassementen tegenover floorballbelgium.be uitzoeken",
+   "soort": "Fout in de data",
+   "labels": []
+  },
+  {
+   "titel": "Ontbrekende keepers in opstellingen van de bron (keeperstatistieken)",
+   "soort": "Fout in de data",
+   "labels": []
+  },
+  {
+   "titel": "Oude seizoenen (vóór 2013-14): ongeveer 5% van de goals zonder ploeg",
+   "soort": "Fout in de data",
+   "labels": []
+  },
+  {
+   "titel": "Welke extra inzichten zijn nuttig voor de scheidsrechterscommissie, coaches en clubs?",
+   "soort": "Vraag",
+   "labels": []
+  },
+  {
+   "titel": "Namen van (mogelijk) minderjarige spelers: initialen behouden of volledig tonen?",
+   "soort": "Privacy",
+   "labels": []
+  },
+  {
+   "titel": "Periodeduur van jeugdreeksen bevestigen (nu afgeleid uit de verslagen)",
+   "soort": "Vraag",
+   "labels": []
+  },
+  {
+   "titel": "Na de eerste publicatie op GitHub: deploy, tijdschema, logs en CSP controleren",
+   "soort": "Input nodig",
+   "labels": [
+    "beheer"
+   ],
+   "toelichting": "Zie README, hoofdstuk Installatie, laatste stap."
+  },
+  {
+   "titel": "Fouten in de bron melden aan de federatie",
+   "soort": "Fout in de data",
+   "labels": [
+    "federatie"
+   ],
+   "toelichting": "Bv. 2018-19 D3 West: match Fireballs Tielt Black – FT Atom Eagles B twee keer ingevoerd (de topschutterslijst van de federatie telt ze dubbel); 2025-26 D3 West Stimulo Tripel – Divini: goals van de 3e periode in de verlengingskolom; 4 straffen van 5 of 2+2 minuten met een matchstrafcode; 1 U19-match met onmogelijke tijdstippen."
+  }
+ ]
+}

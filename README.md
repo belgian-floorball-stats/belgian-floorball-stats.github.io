@@ -80,6 +80,8 @@ Website: `https://belgian-floorball-stats.github.io/` (na installatie)
 | `site/werkpunten.html`, `site/werkpunten.js` | Pagina met open werkpunten, afgewerkte punten en het versielog (zie §11). |
 | `site/versies.json` | Versielog: bij elke nieuwe versie bovenaan een blok toevoegen. |
 | `scripts/werkpunten.py` | Leest bij elke build de GitHub Issues (enkel titel, soort, labels, status, datums). |
+| `SECURITY.md` | Hoe je een beveiligingsprobleem vertrouwelijk meldt. |
+| `ROADMAP.md` | Stand van de review en geplande releases. |
 | `scripts/fases.py` | Bepaalt de fase van elke ronde (regulier, oost/west, top/bottom, play-offs, …). |
 | `scripts/refclub.py` | Houdt van de aangeduide scheidsrechters enkel de club over, nooit namen van personen. |
 | `config/startpunten.json` | Startlijst van werkpunten, eenmalig om te zetten naar issues. |
@@ -286,6 +288,16 @@ terugzetten: het publicatiepakket verdwijnt na 1 dag, en er staat bewust geen da
   foutieve data herbouw je de betrokken seizoenen (*seizoenen*-veld) of alles (*Volledige opbouw*).
 - **Gevolg voor verwijderde personen:** gunstig. Elke publicatie wordt opnieuw opgebouwd met de
   huidige verwijderlijst, dus ook een teruggezette codeversie brengt geen verwijderde speler terug.
+- **Stappen bij een rollback:**
+  1. *Revert* de foutieve commit op `main` (of zet de vorige versie van het bestand terug).
+  2. Controleer dat het secret `VERBORGEN_SPELERS` nog alle verwijderde personen bevat. Haal er
+     nooit een nummer uit: de controle blokkeert de publicatie als de lijst korter wordt.
+  3. Start *Site bijwerken en publiceren* manueel. De tests draaien eerst; daarna worden de
+     privacyfilters (verwijderingen, initialen voor mogelijk minderjarigen) opnieuw op alle data
+     toegepast, ook op scheidsrechters.
+  4. Was de data zelf fout, herbouw dan de betrokken seizoenen via het veld *seizoenen*.
+  5. Een oude Claude-artifact of oude zip kan nog namen bevatten die intussen verwijderd zijn:
+     verwijder die kopieën.
 
 **Geplande workflows uitgeschakeld (na 60 dagen zonder activiteit).** GitHub schakelt geplande
 workflows uit in een publieke repository als er 60 dagen geen commit is geweest. Omdat de data niet
@@ -399,6 +411,38 @@ python3 -m http.server -d _site 8000                       # bekijk op http://lo
   score) telt één keer, zonder de forfaitkopie, zoals in het klassement van de federatie; een lege
   dubbele kopie van een gespeelde match wordt verborgen; tijdstippen ingevoerd als lopende matchtijd
   worden omgerekend; gemiste strafslagen met een achtergebleven straftype tellen niet als straf.
+- **Tabbladen (v1.6.0):** Overzicht (met laatste speeldag, vorm, datadekking), Klassement (officieel
+  per fase; thuis/uit en eigen periode = analytische rangschikking), Matchen (+ kalender .ics),
+  Ploegen (+ ploegprofiel bij één ploeg), Clubs, Spelers, Keepers, Straffen, Arbitrage,
+  Scheidsrechters (lijst, duo's, profielen), Spelersprofiel (records, tegenstanders, vergelijken)
+  en Historiek (trends, kampioenen, records over alle seizoenen).
+- **Deelbare links:** het tabblad en de filters staan in het adres, bv.
+  `#klassement?s=29&r=Adults%20D1`. *Kopieer link* zet dat adres op het klembord; *Wis filters*
+  zet alles terug op het huidige seizoen.
+- **Niveau:** Senioren (alle herenreeksen), Jeugd (U-reeksen), Dames, Beker. Een selectie over
+  meerdere niveaus krijgt een melding.
+- **Kampioenen (Historiek):** afgeleid uit de uitslagen: de winnaar van de laatste play-offmatch
+  (titel), anders de eerste in het klassement. De federatie levert geen kampioenenlijst in deze data.
+- **Ploegidentiteit:** een ploeg is een naam **binnen een categorie** (Senioren, Dames, U19, U16,
+  U13, U10; de beker hoort bij de senioren). Een jeugd- of damesploeg met dezelfde naam als de
+  eerste ploeg krijgt de categorie erbij, bv. "Juventus Floorball Club (U16)". De eerste ploeg blijft
+  één ploeg over promoties en degradaties heen.
+- **Klassement:** officieel klassement per fase, met dezelfde volgorde als de federatie: punten,
+  overwinningen, onderling resultaat (als de betrokken ploegen even vaak tegen elkaar speelden),
+  doelsaldo, gemaakte goals. Getoetst aan de volgorde van de federatie: 179 van de 185 fases
+  identiek; de rest zijn de onderbroken seizoenen 2019-20 en 2020-21 en fases die nog bezig zijn.
+  Met een periode of "gespeelde score bij forfait" is het een analytische rangschikking.
+- **Scheidsrechters:** per match de twee scheidsrechters (`command: "referee"`, sinds 2002-03) en de
+  aangeduide club. Een bestaande publicatie krijgt ze stapsgewijs: elke run vult 1.500 oudere
+  matchen aan (meest recente eerst); met het veld *scheidsrechters_aanvullen* (bv. 7000) gaat het in
+  één manuele run. Scheidsrechters komen uit hetzelfde register als spelers: dezelfde
+  privacyregels gelden (verwijdering, initialen voor mogelijk minderjarigen, privéprofiel).
+- **Powerplay:** "PP-goals per straf" = powerplaygoals gedeeld door de 2- en 5-minutenstraffen van de
+  tegenstander. Dat is géén percentage geslaagde powerplays: de bron zegt niet wanneer een straf
+  eindigt of of een goal ze beëindigde.
+- **Datadekking:** Overzicht → *Datadekking per seizoen* toont per soort gegevens het aantal matchen
+  waarvoor ze bestaan (verslag, opstelling, tijden, keepers, scheidsrechters, club). Ontbrekende
+  gegevens tellen nergens als nul.
 - **Clubs:** de club van elke ploeg komt uit de wedstrijdgegevens (`club_home_id`/`club_away_id`),
   de clubnaam uit de clublijst van de federatie (enkel id en naam worden bewaard). Clubs die niet meer
   in die lijst staan, krijgen de meest typische naam van hun ploegen. Het tabblad *Clubs* negeert de
@@ -437,7 +481,8 @@ python3 -m http.server -d _site 8000                       # bekijk op http://lo
 
 - **Minimale rechten:**
   - standaard `permissions: {}`;
-  - *build*: enkel `contents: read` en `issues: read` (werkpunten lezen);
+  - *build*: enkel `contents: read` en `issues: read` (werkpunten lezen). De build draait eerst alle
+    tests en syntaxcontroles; faalt er één, dan wordt niets gepubliceerd;
   - *deploy*: enkel `pages: write` en `id-token: write`;
   - *tests*: enkel `contents: read`;
   - *startpunten* (eenmalig, manueel): `contents: read` en `issues: write`.
