@@ -1,0 +1,51 @@
+# Eenmalig: zet de startlijst (config/startpunten.json) om naar GitHub Issues.
+# Bestaande issues met dezelfde titel worden overgeslagen, dus opnieuw starten kan geen kwaad.
+# Na gebruik mag je dit bestand verwijderen.
+name: Startpunten aanmaken
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  aanmaken:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Labels en issues aanmaken
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          gh label create werkpunt --color 1f6f93 --description "Werkpunt voor de site" 2>/dev/null || true
+          for l in "Input nodig" "Vraag" "Idee" "Fout in de data" "Fout op de site" "Privacy" "verborgen"; do
+            gh label create "$l" --color ededed 2>/dev/null || true
+          done
+          existing=$(gh issue list --state all --limit 500 --json title --jq '.[].title')
+          python3 - "$existing" <<'PY' > /tmp/todo.jsonl
+          import json, sys
+          have = set(sys.argv[1].splitlines())
+          for p in json.load(open("config/startpunten.json"))["punten"]:
+              if p["titel"] not in have:
+                  print(json.dumps(p, ensure_ascii=False))
+          PY
+          while IFS= read -r line; do
+            titel=$(jq -r .titel <<<"$line"); soort=$(jq -r .soort <<<"$line"); toel=$(jq -r '.toelichting // ""' <<<"$line")
+            body=$(printf '### Soort\n\n%s\n\n### Beschrijving\n\n%s\n' "$soort" "${toel:-Uit de startlijst.}")
+            args=(--label werkpunt --label "$soort")
+            while IFS= read -r l; do
+              [ -n "$l" ] || continue
+              gh label create "$l" --color ededed 2>/dev/null || true
+              args+=(--label "$l")
+            done < <(jq -r '.labels[]?' <<<"$line")
+            gh issue create --title "$titel" --body "$body" "${args[@]}"
+          done < /tmp/todo.jsonl
+          echo "Klaar: $(wc -l < /tmp/todo.jsonl) issue(s) aangemaakt."
