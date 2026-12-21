@@ -10,8 +10,20 @@
     "Union Beynoise": "Union Beynoise Unihockey",
     "RLH B": "Les Renards de La Hulpe B",
     "RLH Grand Cru": "Les Renards Grand Cru",
-    "Floorballteam Strijtem A": "GSFloorballteam Strijtem"
+    "Floorballteam Strijtem A": "GSFloorballteam Strijtem",
+    "RLH Grand cru": "Les Renards Grand Cru",
+    "Les Renards de La Hulpe GC": "Les Renards Grand Cru",
+    "RLH-B": "Les Renards de La Hulpe B",
+    "Black Hawks Mons": "BlackHawks de Mons",
+    "UBU": "Union Beynoise Unihockey",
+    "Rockets": "UBU Rockets",
+    "Tigers Kraainem FC": "FC Kraainem Tigers",
+    "FBC Stimulo Falcons": "FBC Stimulo Denderleeuw Falcons",
+    "FBC Stimulo Falcons (B)": "FBC Stimulo Denderleeuw Falcons",
+    "FBC Stimulo Spartans (A)": "FBC Stimulo Denderleeuw Spartans",
+    "FBC Stimulo": "FBC Stimulo Denderleeuw",
+    "Stimulo FBC": "FBC Stimulo Denderleeuw"
   },
   "apart_houden": [],
-  "_toelichting_samenvoegen": "Afkortingen en spellingvarianten van dezelfde ploeg (eerste ploeg of B-ploeg van dezelfde club, nooit tegelijk in dezelfde competitie). Nagekeken op 21/12/2026; andere naamswijzigingen (bv. IBN Brussels -> Speedhoc Brussels, Fireballs Tielt Red -> Comets) bewust niet samengevoegd."
+  "_toelichting_samenvoegen": "Afkortingen en spellingvarianten van dezelfde ploeg (eerste ploeg of B-ploeg van dezelfde club, nooit tegelijk in dezelfde competitie). Nagekeken op 21/12/2026 met de lijst van ploegen die een seizoen 'verdwijnen' terwijl hun club het volgende seizoen een nieuwe naam inschrijft. Echte naamswijzigingen of herschikkingen (bv. IBN Brussels -> Speedhoc Brussels, Fireballs Tielt Red -> Comets, Tornado Bis -> Hurricanes, Redskins -> Gembloux, Flo-Mark Bullets -> FMB Oostrozebeke) bewust niet samengevoegd."
 }

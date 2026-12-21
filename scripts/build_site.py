@@ -7,6 +7,7 @@ Steps
   2. update.py      - incremental update from the federation API (or full rebuild).
      teams.py       - one name per team over the seasons (spelling variants).
   3. privacy.py     - removal requests, youth initials, minimisation.
+     eindstand.py   - official podium and awards (federation prize list).
   4. check_data.py  - validation against the previous publication. On failure: exit code 1 and
                       nothing is published, so the previous version stays online.
   5. Assemble the site: site/* + data/*.json + data/site.json (settings for the pages) +
@@ -33,6 +34,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 import check_data  # noqa: E402
+import eindstand  # noqa: E402
 import fases  # noqa: E402
 import privacy  # noqa: E402
 import teams  # noqa: E402
@@ -219,6 +221,18 @@ def main():
     print(f"ploegnamen: {n_renamed} ploeg-seizoenen onder een eenvormige naam samengebracht")
     print("fases: " + ", ".join(f"{fases.TYPES[k]} {v}" for k, v in sorted(n_fases.items())))
     privacy.apply(data, a.config)
+    with open(os.path.join(data, "meta.json"), encoding="utf-8") as f:
+        meta = json.load(f)
+    with open(os.path.join(data, "matches.json"), encoding="utf-8") as f:
+        all_matches = json.load(f)
+    with open(os.path.join(data, "players.json"), encoding="utf-8") as f:
+        players = json.load(f)
+    n_prijzen, n_moved = eindstand.apply(meta, all_matches, eindstand.fetch(update.bff), players,
+                                         {pid: -(i + 1) for i, pid in enumerate(hidden)})
+    with open(os.path.join(data, "meta.json"), "w", encoding="utf-8") as f:
+        json.dump(meta, f, ensure_ascii=False, separators=(",", ":"))
+    print(f"eindstand: {n_prijzen} officiële prijzen (podium, topschutter, beste keeper); "
+          f"{n_moved} play-offronde(s) als promotie/degradatie herkend")
     errors, info = check_data.check(data, prev, a.config)
     for line in info:
         print("  " + line)

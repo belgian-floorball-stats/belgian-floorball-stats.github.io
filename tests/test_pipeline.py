@@ -21,6 +21,7 @@ import bff  # noqa: E402
 import build_site  # noqa: E402
 import check_data  # noqa: E402
 import convert  # noqa: E402
+import eindstand  # noqa: E402
 import privacy  # noqa: E402
 import teams  # noqa: E402
 import update  # noqa: E402
@@ -121,6 +122,13 @@ class FakeApi:
             return [{"id": 1, "name": "Club Alpha", "email": "secret@example.org", "phone": "000"}]
         if endpoint == "public_halls_getinfo.php":
             return [{"id": body["hall"], "name": "Sporthal Test"}]
+        if endpoint == "public_prizelist_get.php":
+            pz = lambda t, k, o, tid: {"type_object": k, "id_object": o, "winning_object": "TOURNAMENT",  # noqa: E731
+                                       "winning_id": tid, "title": t, "name": "naam uit prijzenlijst"}
+            return [pz("CHAMPIONSHIP_WINNER", "TEAM", 200, 21), pz("CHAMPIONSHIP_RUNNERUP", "TEAM", 201, 21),
+                    pz("BEST_SCORER", "PLAYER", 10, 21), pz("BEST_GOALIE", "PLAYER", 13, 21),
+                    pz("BEST_SCORER", "PLAYER", 30, 22), pz("BEST_SCORER", "PLAYER", 999, 21),
+                    pz("CHAMPIONSHIP_WINNER", "TEAM", 5000, 99), pz("CHAMPIONSHIP_3RD", "TEAM", 210, 21)]
         if endpoint == "public_mt_match_get.php":
             if body["command"] == "referee":
                 return copy.deepcopy(self.refs.get(body["id"], []))
@@ -195,6 +203,30 @@ class PipelineTest(unittest.TestCase):
         self.assertEqual(errors, [])
         self.assertNotIn(90, [i for f in ("s1.json", "s2.json") for x in read(prev, f)["rf"] for i in x[1:]])
         self.assertNotIn("Rita", json.dumps(read(prev, "players.json")))
+
+    def test_official_prizes(self):
+        d = os.path.join(self.tmp, "d")
+        self.build(d, full=True)
+        meta, ms, pl = read(d, "meta.json"), read(d, "matches.json"), read(d, "players.json")
+        n, moved = eindstand.apply(meta, ms, quiet(eindstand.fetch, bff), pl)
+        self.assertEqual(meta["prijzen"], [[21, "1", 200], [21, "2", 201], [21, "S", 10], [21, "G", 13], [22, "S", 30]],
+                         "enkel bekende reeksen, ploegen die in die reeks speelden en spelers; namen nooit uit de prijzenlijst")
+        self.assertNotIn("naam uit prijzenlijst", json.dumps(meta))
+        self.assertEqual(pl["30"][0], pl["30"][1], "jeugdige prijswinnaar: initialen via het register")
+        # removed player: the award points to the pseudonym; API down: the stored list stays
+        eindstand.apply(meta, ms, quiet(eindstand.fetch, bff), pl, {10: -1})
+        self.assertNotIn([21, "S", 10], meta["prijzen"])
+        self.api.down = True
+        before = list(meta["prijzen"])
+        self.assertIsNone(quiet(eindstand.fetch, bff))
+        eindstand.apply(meta, ms, None, pl)
+        self.assertEqual(meta["prijzen"], before)
+        # a "play-off" round without the champion is promotion/relegation
+        meta["rounds"][0]["fase"] = "playoffs"
+        meta["prijzen"].append([meta["rounds"][0]["tid"], "1", 201])
+        meta["teams"]["201"] = ["Elders", "Elders"]
+        _, moved = eindstand.apply(meta, ms, None, pl)
+        self.assertEqual((moved, meta["rounds"][0]["fase"]), (1, "promdeg"))
 
     def test_full_build_and_conversion(self):
         d = os.path.join(self.tmp, "d")

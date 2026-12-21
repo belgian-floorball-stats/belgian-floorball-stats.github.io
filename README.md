@@ -415,14 +415,31 @@ python3 -m http.server -d _site 8000                       # bekijk op http://lo
   per fase; thuis/uit en eigen periode = analytische rangschikking), Matchen (+ kalender .ics),
   Ploegen (+ ploegprofiel bij één ploeg), Clubs, Spelers, Keepers, Straffen, Arbitrage,
   Scheidsrechters (lijst, duo's, profielen), Spelersprofiel (records, tegenstanders, vergelijken)
-  en Historiek (trends, kampioenen, records over alle seizoenen).
+  en Historiek (trends, reeksen vergelijken, kampioenen, titels, records over alle seizoenen).
+  Klassement toont per reeks eerst de eindstand (v1.7.0).
 - **Deelbare links:** het tabblad en de filters staan in het adres, bv.
   `#klassement?s=29&r=Adults%20D1`. *Kopieer link* zet dat adres op het klembord; *Wis filters*
   zet alles terug op het huidige seizoen.
 - **Niveau:** Senioren (alle herenreeksen), Jeugd (U-reeksen), Dames, Beker. Een selectie over
   meerdere niveaus krijgt een melding.
-- **Kampioenen (Historiek):** afgeleid uit de uitslagen: de winnaar van de laatste play-offmatch
-  (titel), anders de eerste in het klassement. De federatie levert geen kampioenenlijst in deze data.
+- **Eindstand en kampioenen (v1.7.0):** elke build haalt met één leesverzoek de prijzenlijst van de
+  federatie op (`public_prizelist_get`, kampioen, tweede, derde, topschutter, beste keeper per
+  reeks; dezelfde gegevens als "Trophies & Achievements" op floorballbelgium.be). Die staat compact
+  in `meta.json` (`prijzen`: reeks-id, code, ploeg- of speler-id); namen komen altijd uit het eigen
+  register, dus de privacyregels gelden ook voor prijswinnaars. Een prijs voor een ploeg die niet in
+  die reeks speelde (fout in de lijst) wordt genegeerd en gelogd. Ontbreekt de lijst of een plaats,
+  dan leidt de site af uit de uitslagen (play-offschema of klassement) en zegt dat erbij.
+  Antwoordt de API niet, dan blijft de vorige lijst staan.
+- **Eindrangschikking:** officieel podium, dan de overige play-offploegen, dan de reguliere
+  competitie. Play-offs en promotie/degradatie met vier ploegen over twee speeldagen worden als
+  schema getoond (halve finales, finale, match om de 3e plaats).
+- **Volgend seizoen (promotie/degradatie):** vastgesteld uit de reeks waarin de ploeg het volgende
+  seizoen effectief speelt (↑ hoger, ↓ lager, = zelfde, → herindeling als een reeks verdwijnt,
+  "niet ingeschreven"). Promotie/degradatie-, beker- en kwalificatiematchen tellen daarvoor niet.
+  Een ploeg die van naam verandert, lijkt te stoppen: voeg spellingvarianten toe in
+  `config/ploegnamen.json`.
+- **Fasecorrectie:** een ronde die "Play-offs" heet maar de officiële kampioen niet bevat (bv.
+  2017-18), is promotie/degradatie.
 - **Ploegidentiteit:** een ploeg is een naam **binnen een categorie** (Senioren, Dames, U19, U16,
   U13, U10; de beker hoort bij de senioren). Een jeugd- of damesploeg met dezelfde naam als de
   eerste ploeg krijgt de categorie erbij, bv. "Juventus Floorball Club (U16)". De eerste ploeg blijft

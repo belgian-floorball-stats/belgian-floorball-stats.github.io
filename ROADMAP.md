@@ -1,6 +1,6 @@
 # Roadmap Belgian Floorball Stats
 
-**v1.2.1 tot en met v1.6.0 zijn uitgevoerd (21/12/2026)**; open blijven meertaligheid, Elo, exports/PWA en enkele kleinere analyses (zie `config/startpunten.json`): zie `site/versies.json`. Belangrijkste correctie op deze roadmap: de federatie geeft wél de
+**v1.2.1 tot en met v1.7.0 zijn uitgevoerd (21/12/2026)**; open blijven meertaligheid, Elo, exports/PWA en enkele kleinere analyses (zie `config/startpunten.json`): zie `site/versies.json`. Belangrijkste correctie op deze roadmap: de federatie geeft wél de
 scheidsrechters per match (`command: "referee"`, sinds 2002-03); v1.4.0 is dus volledig haalbaar.
 
 Stand op 21/12/2026, na de externe review van versie 1.2.0. De werkpunten zelf staan in
@@ -62,6 +62,7 @@ label per release (`v1.2.1`, `v1.3.0`, …) en per categorie.
 | **v1.4.0** arbitrage | Uitbreiding binnen de bestaande data (dekking, clubs per seizoen, niveaus, periode/minuut). Individuele scheidsrechters enkel als de federatie data levert én na een privacybeslissing. |
 | **v1.5.0** profielen | Spelers (records, hattricks, reeksen, vorm, percentiel, per tegenstander, beslissende goals), keepers, ploegen en clubs, vergelijkingen; onderzoek echte powerplays. |
 | **v1.6.0** historiek | Tijdreeksen met lijngrafieken, kampioenen en records, competitieve balans. |
+| **v1.7.0** eindstand | Officieel podium (prijzenlijst federatie), eindrangschikking na play-offs, promotie/degradatie per ploeg, play-offschema's, reeksen vergelijken over de seizoenen. |
 | **later** | Frans en Engels, Elo-rating, ICS, PNG/SVG-export, favoriete ploeg. |
 
 ## 5. Te beslissen vóór de bouw

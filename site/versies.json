@@ -2,6 +2,22 @@
  "uitleg": "Versielog. Voeg bovenaan een nieuwe versie toe; 'issues' verwijst naar de nummers van de werkpunten die ermee afgewerkt zijn.",
  "versies": [
   {
+   "versie": "1.7.0",
+   "datum": "2026-12-21",
+   "issues": [],
+   "wijzigingen": [
+    "Eindstand per reeks bovenaan het klassement: officieel podium, topschutter en beste keeper uit de prijzenlijst van de federatie, en de eindrangschikking na de play-offs.",
+    "Promotie en degradatie zichtbaar: per ploeg de reeks van het volgende seizoen (↑ hoger, ↓ lager, = zelfde, → herindeling, niet ingeschreven), ook als kolom in het klassement en in het ploegprofiel.",
+    "Play-offs en promotie/degradatie als schema: halve finales, finale en match om de 3e plaats, in plaats van een klassement.",
+    "Historiek: kampioenen met tweede, derde en topschutter (officieel waar beschikbaar), titels per ploeg.",
+    "Historiek: nieuwe grafiek 'Reeksen vergelijken' (D1 tot D4 en dames per kerncijfer, met tabelweergave) en extra kerncijfers: doelpuntenverschil, thuiswinst, gelijke spelen, goals met assist, powerplaygoals, spelers per opstelling.",
+    "Ploegprofiel: erelijst (officieel), eindplaats en volgend seizoen per seizoen.",
+    "Fasecorrectie: de rondes 'Play-offs' van 2017-18 in D1 en D2 zijn promotie/degradatie, geen titelplay-offs.",
+    "Meer spellingvarianten van ploegnamen samengebracht (bv. Tigers Kraainem FC = FC Kraainem Tigers, UBU = Union Beynoise Unihockey, Les Renards de La Hulpe GC = Les Renards Grand Cru).",
+    "Een gedeelde link toont nu meteen het juiste seizoen in de seizoenfilter."
+   ]
+  },
+  {
    "versie": "1.6.1",
    "datum": "2026-12-21",
    "issues": [],

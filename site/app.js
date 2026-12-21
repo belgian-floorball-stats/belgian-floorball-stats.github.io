@@ -589,6 +589,130 @@ function matchRow(m, extra = '') {
 }
 function bindMatchRows(el) { $$('.mrow', el).forEach(r => { const go = () => openMatch(+r.dataset.m); r.onclick = go; r.onkeydown = e => { if (e.key === 'Enter') go(); }; }); }
 
+// ---------- end of season: official podium (federation prize list), knock-out phases, next season's series
+const PRIZE_TXT = { 1: 'Kampioen', 2: 'Tweede', 3: 'Derde', S: 'Topschutter', G: 'Beste keeper' };
+let _prz = null;
+function prizes(tid) {  // -> {1, 2, 3: team id, S, G: [player ids]} or null
+  if (!_prz) {
+    _prz = new Map();
+    for (const x of Array.isArray(D.meta.prijzen) ? D.meta.prijzen : []) {
+      if (!Array.isArray(x)) continue;
+      const t = +x[0], c = String(x[1]), o = +x[2]; if (!Number.isFinite(t) || !Number.isFinite(o)) continue;
+      if (!_prz.has(t)) _prz.set(t, { S: [], G: [] });
+      const p = _prz.get(t); if (c === 'S' || c === 'G') p[c].push(o); else if (c === '1' || c === '2' || c === '3') p[c] = o;
+    }
+  }
+  return _prz.get(tid) || null;
+}
+const levelOf = norm => norm === 'Adults' ? 1 : (/^Adults D(\d)/.exec(norm || '') || [])[1] | 0;
+let _lvl = null;
+function levels() {  // senior division of every team per season year (promotion/relegation games, cup and qualification not counted)
+  if (_lvl) return _lvl;
+  _lvl = { team: new Map(), years: new Map() };
+  for (const m of D.matches) {
+    if (m.fase === 'promdeg' || m.fase === 'beker' || m.fase === 'kwalificatie') continue;
+    const k = levelOf(serMap.get(m.t)?.norm); if (!k) continue;
+    const y = seasonYear(m.s);
+    if (!_lvl.years.has(y)) _lvl.years.set(y, new Set()); _lvl.years.get(y).add(k);
+    for (const t of [m.h, m.a]) { const n = teamName(t); if (!_lvl.team.has(n)) _lvl.team.set(n, new Map()); _lvl.team.get(n).set(y, k); }
+  }
+  return _lvl;
+}
+function nextMove(name, s) {  // the series this team plays the next season, compared with this one
+  const L = levels(), y = seasonYear(s), ny = L.years.get(y + 1);
+  const a = L.team.get(name)?.get(y); if (!ny || !a) return null;
+  const b = L.team.get(name).get(y + 1);
+  if (!b) return { k: 'stop', short: 'niet ingeschreven', t: 'Speelt het volgende seizoen niet in een seniorenreeks (gestopt, samengegaan of onder een andere naam).' };
+  if (b !== a && !ny.has(a)) return { k: 're', short: `→ D${b}`, t: `Speelt het volgende seizoen in D${b}: de reeks D${a} bestaat dan niet meer (herindeling van de reeksen), dus geen sportieve promotie of degradatie.` };
+  if (b < a) return { k: 'up', short: `↑ D${b}`, t: `Promoveert: speelt het volgende seizoen in D${b}.` };
+  if (b > a) return { k: 'down', short: `↓ D${b}`, t: `Degradeert: speelt het volgende seizoen in D${b}.` };
+  return { k: 'same', short: `= D${b}`, t: `Blijft in D${b}.` };
+}
+const moveTag = mv => mv ? `<span class="mv ${mv.k}" title="${esc(mv.t)}">${esc(mv.short)}</span>` : '';
+// knock-out of four teams over two match days (semi-finals, then final and match for 3rd place). null when the phase has another format
+function knockout(rm) {
+  if (rm.length !== 4 || rm.some(m => !m.pl || m.hs == null)) return null;
+  const days = [...new Set(rm.map(m => m.d))].sort((a, b) => a - b), names = new Set(rm.flatMap(m => [teamName(m.h), teamName(m.a)]));
+  if (days.length !== 2 || names.size !== 4) return null;
+  const win = m => {  // a draw in a knock-out game is decided by the penalty shoot-out, when the report has it
+    let r = resFor(m, 0); if (r === 'D' && !m.ff && m.per && (m.per[4] || m.per[9]) && m.per[4] !== m.per[9]) r = m.per[4] > m.per[9] ? 'W' : 'L';
+    return r === 'W' ? teamName(m.h) : r === 'L' ? teamName(m.a) : null; };
+  const lose = m => { const w = win(m); return w == null ? null : w === teamName(m.h) ? teamName(m.a) : teamName(m.h); };
+  const r1 = rm.filter(m => m.d === days[0]), r2 = rm.filter(m => m.d === days[1]);
+  if (r1.length !== 2 || r1.some(m => !win(m))) return null;
+  const W = new Set(r1.map(win)), same = (m, S) => S.has(teamName(m.h)) && S.has(teamName(m.a));
+  const fin = r2.find(m => same(m, W)), third = r2.find(m => same(m, new Set(r1.map(lose))));
+  if (!fin || !third) return null;
+  return { r1, fin, third, order: [win(fin), lose(fin), win(third), lose(third)] };
+}
+function seasonOpen(ms) { return ms.some(m => !m.pl && !m.ff && m.d >= today()); }
+// end of season of one series (tournament): podium, final ranking where it can be determined, next season's series
+const _eos = new Map();
+function endOfSeason(tid) { const k = tid + '|' + F.ffField; if (!_eos.has(k)) _eos.set(k, endOfSeason0(tid)); return _eos.get(k); }  // results depend on the forfeit setting
+function endOfSeason0(tid) {
+  const s = serMap.get(tid); if (!s || s.norm === 'Cup') return null;
+  const sm = D.matches.filter(m => m.t === tid); if (!sm.length) return null;
+  const P = prizes(tid), open = seasonOpen(sm);
+  const byR = new Map(); for (const m of sm) { if (!byR.has(m.r)) byR.set(m.r, []); byR.get(m.r).push(m); }
+  const rounds = [...byR.entries()].map(([r, rm]) => ({ r, rm, fase: rm[0].fase }));
+  const regs = rounds.filter(x => x.fase === 'regulier'), po = rounds.filter(x => x.fase === 'playoffs');
+  const ko = po.length === 1 ? knockout(po[0].rm) : null;
+  const off = P ? [P[1], P[2], P[3]].map(t => t == null ? null : teamName(t)) : [null, null, null];
+  let der = [], dsrc = '';
+  if (ko && ko.order.slice(0, 3).every(Boolean)) { der = ko.order.slice(0, 3); dsrc = 'afgeleid uit de play-offs'; }
+  else if (!open && regs.length === 1 && !po.length) { der = officialSort(teamTable(regs[0].rm, false), regs[0].rm).slice(0, 3).map(t => t.name); dsrc = 'afgeleid uit het klassement'; }
+  // official places first; a place the prize list lacks is filled from the results when that does not contradict it
+  const podium = off.map((n, i) => n || (der[i] && !off.includes(der[i]) ? der[i] : null));
+  const nOff = off.filter(Boolean).length, src = nOff && nOff === podium.filter(Boolean).length ? 'officieel' : nOff ? 'deels officieel' : podium.some(Boolean) ? dsrc : '';
+  const podSrc = podium.map((n, i) => !n ? '' : off[i] ? 'officieel' : 'afgeleid');
+  // final ranking: title play-off places first, then the other teams in the order of the regular league
+  let final = null;
+  if ((levelOf(s.norm) || s.norm === 'Women') && regs.length === 1 && !rounds.some(x => x.fase === 'groep' || x.fase === 'tweede') && !open) {
+    const tab = officialSort(teamTable(regs[0].rm, false), regs[0].rm), regPos = new Map(tab.map((t, i) => [t.name, i + 1]));
+    const top = [];
+    if (po.length) {
+      const poTeams = [...new Set(po.flatMap(x => x.rm.flatMap(m => [teamName(m.h), teamName(m.a)])))];
+      const ord = [];
+      for (let i = 0; i < 3 && podium[i]; i++) ord.push(podium[i]);  // the podium as shown, as far as it is unbroken
+      for (const n of (ko ? ko.order : [])) if (n && !ord.includes(n)) ord.push(n);
+      if (ord.length >= Math.min(3, poTeams.length) && ord.every(n => poTeams.includes(n))) {
+        for (const n of poTeams.filter(n => !ord.includes(n)).sort((a, b) => (regPos.get(a) || 99) - (regPos.get(b) || 99))) ord.push(n);
+        ord.forEach((n, i) => top.push({ name: n, how: i < 3 && podium[i] === n ? `play-offs, ${i + 1}e (${podSrc[i]})` : 'play-offs' + (ko && ko.order[i] === n ? `, ${i + 1}e` : '') }));
+      }
+    }
+    if (!po.length || top.length) {
+      final = [...top, ...tab.filter(t => !top.some(x => x.name === t.name)).map(t => ({ name: t.name, how: po.length ? 'reguliere competitie' : '' }))]
+        .map((x, i) => ({ ...x, pos: i + 1, reg: regPos.get(x.name) || null, mv: nextMove(x.name, s.season) }));
+    }
+  }
+  const teams = [...new Set(sm.filter(m => m.fase !== 'promdeg').flatMap(m => [teamName(m.h), teamName(m.a)]))];
+  const moves = teams.map(n => ({ n, mv: nextMove(n, s.season) })).filter(x => x.mv);
+  if (final && !po.length && podium.some(Boolean) && final.slice(0, 3).some((x, i) => podium[i] && x.name !== podium[i])) final = null;  // the league order contradicts the official podium: show no ranking
+  return { s, tid, P, podium, podSrc, src, final, moves, open, ko, season: s.season };
+}
+function eosCard(e) {
+  const medal = ['🥇', '🥈', '🥉'];
+  const pod = e.podium.some(Boolean) ? `<div class="podium">${e.podium.map((n, i) => n ? `<div><span aria-hidden="true">${medal[i]}</span> <span class="muted">${['Kampioen', 'Tweede', 'Derde'][i]}${e.src === 'deels officieel' && e.podSrc[i] === 'afgeleid' ? ' (afgeleid)' : ''}</span><b>${esc(n)}</b></div>` : '').join('')}</div>` : '';
+  const aw = e.P ? ['S', 'G'].filter(k => e.P[k].length).map(k => `<span class="muted">${PRIZE_TXT[k]}:</span> ${e.P[k].map(id => `<a href="#speler" data-p="${id}">${esc(playerName(id))}</a>`).join(', ')}`).join(' · ') : '';
+  const grp = k => e.moves.filter(x => x.mv.k === k).map(x => `${esc(x.n)} <span class="muted">${esc(x.mv.short.replace(/^[↑↓=→] /, ''))}</span>`).join(', ');
+  const mvTxt = e.moves.length ? `<p style="margin:8px 0 0">${grp('up') ? `<span class="mv up">↑</span> Naar een hogere reeks: ${grp('up')}<br>` : ''}${grp('down') ? `<span class="mv down">↓</span> Naar een lagere reeks: ${grp('down')}<br>` : ''}${grp('re') ? `<span class="mv re">→</span> Herindeling (reeks verdwijnt): ${grp('re')}<br>` : ''}${grp('stop') ? `<span class="mv stop">×</span> Volgend seizoen niet ingeschreven: ${e.moves.filter(x => x.mv.k === 'stop').map(x => esc(x.n)).join(', ')}` : ''}</p>` : '';
+  let tbl = null;
+  if (e.final) tbl = table('eos' + e.tid, [
+    { k: 'pos', h: '#', sort: false }, { k: 'name', h: 'Ploeg', l: true, b: true, sort: false },
+    ...(e.final.some(x => x.how) ? [{ k: 'how', h: 'Plaats bepaald door', l: true, sort: false, m: false }] : []),
+    { k: 'reg', h: 'Regulier', title: 'Plaats na de reguliere competitie', f: r => r.reg ? r.reg + 'e' : '–', sort: false },
+    { k: 'mv', h: 'Volgend seizoen', l: true, m: true, f: r => moveTag(r.mv) || '<span class="muted">–</span>', sort: false }], e.final, { limit: 40, stack: false });
+  const note = `<p class="note">${e.src === 'officieel' ? 'Podium, topschutter en beste keeper: officieel, uit de prijzenlijst van de federatie.' : e.src === 'deels officieel' ? 'Podium deels officieel (prijzenlijst van de federatie); de plaats met “afgeleid” ontbreekt in die lijst of klopt er niet en is afgeleid uit de uitslagen.' : e.src ? `Podium ${esc(e.src)}; de federatie publiceerde voor deze reeks geen podium.` : ''} ${e.final && e.final.some(x => x.how.startsWith('play-offs')) ? 'Plaatsen na het podium: play-offploegen eerst, daarna de reguliere competitie.' : ''} “Volgend seizoen” is vastgesteld uit de reeks waarin de ploeg het volgende seizoen effectief speelt: dat omvat promotie en degradatie, maar ook vrijwillige keuzes, inschrijvingen en herindelingen van de reeksen.</p>`;
+  return { html: `<div class="card eos"><h3>Eindstand ${esc(e.s.norm)} · ${esc(seasonName(e.season))}${e.src === 'officieel' ? ' <span class="tag">officieel podium</span>' : e.src === 'deels officieel' ? ' <span class="tag">podium deels officieel</span>' : ''}</h3>${pod}${aw ? `<p style="margin:6px 0 0">${aw}</p>` : ''}${tbl ? tbl.html : mvTxt}${note}</div>`, bind: el => { if (tbl) tbl.bind(el); } };
+}
+function koCard(rm) {
+  const k = knockout(rm); if (!k) return '';
+  const title = rm[0].fase === 'playoffs';
+  const lab = title ? ['Halve finales', 'Finale', 'Match om de 3e plaats'] : ['Eerste ronde', 'Winnaars onder elkaar', 'Verliezers onder elkaar'];
+  return `<div class="ko"><h4>${lab[0]}</h4>${k.r1.map(m => matchRow(m)).join('')}<h4>${lab[1]}</h4>${matchRow(k.fin)}<h4>${lab[2]}</h4>${matchRow(k.third)}
+    ${title && k.order.every(Boolean) ? `<p style="margin:8px 0 0"><span class="muted">Uitslag play-offs:</span> ${k.order.map((n, i) => `${i + 1}. ${esc(n)}`).join(' · ')}</p>` : '<p class="muted" style="margin:8px 0 0">Wie volgend seizoen in welke reeks speelt, staat bij de eindstand van de reeks.</p>'}</div>`;
+}
+
 V.klassement = async (el) => {
   const ms = filtered({ team: false });
   const byRound = new Map();
@@ -596,13 +720,21 @@ V.klassement = async (el) => {
   const rounds = [...byRound.keys()].sort((a, b) => { const ra = byRound.get(a)[0], rb = byRound.get(b)[0]; return rb.s - ra.s || order(serMap.get(ra.t)?.norm) - order(serMap.get(rb.t)?.norm) || a - b; });
   function order(n) { return ['Adults D1', 'Adults D2', 'Adults D3', 'Adults D3 West', 'Adults D4', 'Women', 'Cup', 'U19', 'U18', 'U16', 'U15', 'U13', 'U12', 'U10'].indexOf(n) + 1 || 99; }
   if (!rounds.length) { el.innerHTML = '<div class="empty">Geen matchen in deze selectie.</div>'; return; }
-  const parts = []; const tables = [];
+  const parts = []; const tables = []; const seenT = new Set();
+  const kst = sortState.klside || 'all', analytic = kst !== 'all' || F.from || F.to || F.ffField;
   rounds.slice(0, 40).forEach((rid, i) => {
     const rm = byRound.get(rid); const s = serMap.get(rm[0].t); const r = roundMap.get(rid);
-    const kst = sortState.klside || 'all';
+    if (!seenT.has(rm[0].t)) {  // end of season of this series, above its phases
+      seenT.add(rm[0].t);
+      const e = analytic ? null : endOfSeason(rm[0].t);
+      if (e && (e.P || !e.open) && (e.podium.some(Boolean) || e.final || e.moves.length)) { const c = eosCard(e); parts.push(c.html); tables.push({ bind: c.bind }); }
+    }
+    const ko = !analytic && (rm[0].fase === 'playoffs' || rm[0].fase === 'promdeg') ? koCard(rm) : '';
+    if (ko) { parts.push(`<div class="card"><h3>${esc(s?.norm || '')} · ${esc(seasonName(rm[0].s))}${r && r.name && r.name !== s?.name ? ` <small>${esc(r.name)}</small>` : ''} <span class="tag">${esc(faseName(rm[0].fase))}</span></h3>${ko}</div>`); return; }
     const tt = kst === 'all' ? officialSort(teamTable(rm, false), rm) : teamTable(rm, false, kst === 'home' ? 0 : 1).sort(rankSort);
     tt.forEach((t, j) => t.pos = j + 1);
     const hl = n => F.teams.size && F.teams.has(n);
+    const mvCol = !analytic && !seasonOpen(rm) && ['regulier', 'groep', 'tweede'].includes(rm[0].fase) && tt.map(x => (x.mv = nextMove(x.name, rm[0].s))).some(Boolean);
     const t = table('kl' + rid, [
       { k: 'pos', h: '#', sort: false },
       { k: 'name', h: 'Ploeg', l: true, f: r => `<span style="${hl(r.name) ? 'font-weight:700;color:var(--brand2)' : ''}">${esc(r.name)}</span>`, sort: false },
@@ -611,6 +743,7 @@ V.klassement = async (el) => {
       { k: 'pts', h: 'Pnt', b: true, sort: false },
       { k: 'ppm', h: 'Pnt/M', f: r => nl(r.gp ? r.pts / r.gp : 0, 2), sort: false }, { k: 'wp', h: 'W %', f: r => pct(r.w, r.gp), sort: false },
       { k: 'form', h: 'Vorm', title: 'Laatste 5 matchen: oudste links, meest recente rechts', f: r => [...r.form].sort((x, y) => x.m.d - y.m.d).slice(-5).map(x => resPill(x.res)).join(' '), sort: false },
+      ...(mvCol ? [{ k: 'mv', h: 'Volgend seiz.', title: 'Reeks waarin de ploeg het volgende seizoen speelt', l: true, m: true, f: r => moveTag(r.mv) || '<span class="muted">–</span>', sort: false }] : []),
     ], tt, { limit: 50, stack: false });
     tables.push(t);
     const odd = rm.filter(m => ffKind(m) === 'odd');
@@ -621,11 +754,12 @@ V.klassement = async (el) => {
   const nOdd = ms.filter(m => ffKind(m) === 'odd').length;
   const ffTool = nOdd ? `<div class="tools"><label class="muted" for="ffmode">Forfaits met gespeelde score (${nOdd})</label><select id="ffmode"><option value="fed">tellen als forfait (zoals federatie)</option><option value="veld">tellen met gespeelde score</option></select></div>` : '';
   const sideTool = `<div class="tools"><label class="muted" for="klside">Matchen</label><select id="klside"><option value="all">alle (officieel klassement)</option><option value="home">enkel thuismatchen</option><option value="away">enkel uitmatchen</option></select><span class="muted">Vorm: laatste 5 matchen, oudste links.</span></div>`;
-  const kind = (sortState.klside || 'all') !== 'all' || F.from || F.to || F.ffField
+  const kind = analytic
     ? '<p class="cov info" role="note"><b>Analytische rangschikking</b> — berekend over de gekozen periode, enkel thuis- of uitmatchen, of met gespeelde scores bij forfaits; dit is niet het officiële klassement. Volgorde: punten, doelsaldo, goals.</p>'
-    : '<p class="note" style="margin-bottom:12px">Officieel klassement per fase, berekend uit de uitslagen: 2 punten voor winst, 1 voor gelijkspel, forfait = 0-5. Bij gelijke punten: meeste overwinningen, dan het onderlinge resultaat (als die ploegen even vaak tegen elkaar speelden), dan doelsaldo en gemaakte goals — zoals de federatie. Strafpunten of bonussen die de federatie apart toekent, zitten er niet in.</p>';
+    : '<p class="note" style="margin-bottom:12px">Per reeks staat bovenaan de <b>eindstand</b> (officieel podium, eindrangschikking en wie volgend seizoen in welke reeks speelt), daarna elke fase apart. Play-offs en promotie/degradatie in knock-outvorm staan als schema. Klassement per fase berekend uit de uitslagen: 2 punten voor winst, 1 voor gelijkspel, forfait = 0-5. Bij gelijke punten: meeste overwinningen, dan het onderlinge resultaat (als die ploegen even vaak tegen elkaar speelden), dan doelsaldo en gemaakte goals — zoals de federatie. Strafpunten of bonussen die de federatie apart toekent, zitten er niet in.</p>';
   el.innerHTML = sideTool + ffTool + kind + parts.join('') + (rounds.length > 40 ? `<p class="muted">Eerste 40 van ${rounds.length} klassementen getoond; verfijn met seizoen of reeks.</p>` : '');
-  tables.forEach(t => t.bind(el));
+  tables.forEach(t => t.bind(el)); bindMatchRows(el);
+  $$('a[data-p]', el).forEach(a => a.onclick = e => { e.preventDefault(); openProfile(+a.dataset.p); });
   $('#klside').value = sortState.klside || 'all'; $('#klside').onchange = e => { sortState.klside = e.target.value; render(); };
   if ($('#ffmode')) { $('#ffmode').value = F.ffField ? 'veld' : 'fed'; $('#ffmode').onchange = e => { F.ffField = e.target.value === 'veld'; onFilter(); }; }
   $$('.ffnote a[data-m]', el).forEach(a => a.onclick = e => { e.preventDefault(); openMatch(+a.dataset.m); });
@@ -697,14 +831,18 @@ function teamProfile(name) {
   const bigW = res.filter(x => x.r === 'W' && !x.m.ff).sort((a, b) => (b.f - b.a) - (a.f - a.a))[0], bigL = res.filter(x => x.r === 'L' && !x.m.ff).sort((a, b) => (b.a - b.f) - (a.a - a.f))[0];
   // season by season: series and position in the last phase it played
   const bySeason = new Map(); for (const x of res) { const k = x.m.s + '|' + x.m.t; if (!bySeason.has(k)) bySeason.set(k, []); bySeason.get(k).push(x); }
-  const path = [...bySeason.values()].map(arr => { const m0 = arr[arr.length - 1].m; const rm = D.matches.filter(m => m.r === m0.r); const tab = m0.fase === 'beker' ? [] : officialSort(teamTable(rm, false), rm); const i = tab.findIndex(t => t.name === name); return { s: m0.s, ser: serMap.get(m0.t)?.norm || '', fase: faseLabel(m0), pos: i >= 0 ? `${i + 1}/${tab.length}` : '', gp: arr.length, pts: arr.reduce((a, x) => a + (x.r === 'W' ? 2 : x.r === 'D' ? 1 : 0), 0) }; }).filter(x => x.ser !== 'Cup');
+  const path = [...bySeason.values()].map(arr => { const m0 = arr[arr.length - 1].m; const rm = D.matches.filter(m => m.r === m0.r); const tab = m0.fase === 'beker' ? [] : officialSort(teamTable(rm, false), rm); const i = tab.findIndex(t => t.name === name);
+    const e = m0.fase === 'beker' ? null : endOfSeason(m0.t), P = e?.P, medal = P ? ['1', '2', '3'].find(k => P[k] != null && teamName(P[k]) === name) : null, fin = e?.final?.find(x => x.name === name);
+    return { s: m0.s, ser: serMap.get(m0.t)?.norm || '', fase: faseLabel(m0), pos: i >= 0 ? `${i + 1}/${tab.length}` : '', end: medal ? ['🥇 kampioen', '🥈 2e', '🥉 3e'][medal - 1] : fin ? `${fin.pos}e` : '', mv: nextMove(name, m0.s), gp: arr.length, pts: arr.reduce((a, x) => a + (x.r === 'W' ? 2 : x.r === 'D' ? 1 : 0), 0) }; }).filter(x => x.ser !== 'Cup');
+  const honours = (Array.isArray(D.meta.prijzen) ? D.meta.prijzen : []).filter(x => /^[123]$/.test(String(x[1])) && teamName(+x[2]) === name).map(x => ({ k: String(x[1]), ser: serMap.get(+x[0]) })).filter(x => x.ser).sort((a, b) => seasonYear(b.ser.season) - seasonYear(a.ser.season));
   const last10 = res.slice(-10);
   const rec = (lab, val, m) => `<div><span class="muted">${lab}</span><b>${val}</b>${m ? `<span class="muted">${dstr(m.d)} · ${esc(teamName(m.h))} – ${esc(teamName(m.a))}</span>` : ''}</div>`;
   return `<div class="card"><h3>Ploegprofiel: ${esc(name)} <small>alle seizoenen in de databank</small></h3>${cap('Vorm, reeksen en records van deze ploeg over haar hele geschiedenis, los van de seizoenfilter.')}
   <p style="margin:0 0 10px">Vorm (laatste 10, oudste → recentste): ${last10.map(x => resPill(x.r)).join(' ')}</p>
   <div class="rec">${rec('Langste winstreeks', ws.n, ws.m)}${rec('Langste reeks zonder verlies', unb)}${rec('Langste verliesreeks', ls.n, ls.m)}${bigW ? rec('Grootste overwinning', `${bigW.f}-${bigW.a}`, bigW.m) : ''}${bigL ? rec('Zwaarste nederlaag', `${bigL.f}-${bigL.a}`, bigL.m) : ''}${rec('Matchen in de databank', all.length)}</div>
-  <h3 style="margin-top:14px">Seizoen per seizoen</h3>${cap('Reeks, plaats in de laatste fase waarin de ploeg dat seizoen speelde, en punten per match. Een wissel van reeks wijst op promotie of degradatie.')}
-  <div class="scroll"><table><thead><tr><th class="l">Seizoen</th><th class="l">Reeks</th><th class="l">Laatste fase</th><th>Plaats</th><th>M</th><th>Pnt/M</th></tr></thead><tbody>${path.sort((a, b) => bySeason2(b.s, a.s)).map(x => `<tr><td class="l">${esc(seasonName(x.s))}</td><td class="l">${esc(x.ser)}</td><td class="l">${esc(x.fase || 'reguliere competitie')}</td><td>${esc(x.pos || '–')}</td><td>${x.gp}</td><td>${nl(x.pts / x.gp, 2)}</td></tr>`).join('')}</tbody></table></div></div>`;
+  ${honours.length ? `<p style="margin:12px 0 0"><span class="muted">Erelijst (officieel):</span> ${honours.map(x => `${['🥇', '🥈', '🥉'][x.k - 1]} ${esc(x.ser.norm)} ${esc(seasonName(x.ser.season))}`).join(' · ')}</p>` : ''}
+  <h3 style="margin-top:14px">Seizoen per seizoen</h3>${cap('Reeks, plaats in de laatste fase die de ploeg dat seizoen speelde, eindplaats (na play-offs) en de reeks van het volgende seizoen.')}
+  <div class="scroll"><table><thead><tr><th class="l">Seizoen</th><th class="l">Reeks</th><th class="l">Laatste fase</th><th>Plaats</th><th>Eindplaats</th><th class="l">Volgend seiz.</th><th>M</th><th>Pnt/M</th></tr></thead><tbody>${path.sort((a, b) => bySeason2(b.s, a.s)).map(x => `<tr><td class="l">${esc(seasonName(x.s))}</td><td class="l">${esc(x.ser)}</td><td class="l">${esc(x.fase || 'reguliere competitie')}</td><td>${esc(x.pos || '–')}</td><td>${esc(x.end || '–')}</td><td class="l">${moveTag(x.mv) || '–'}</td><td>${x.gp}</td><td>${nl(x.pts / x.gp, 2)}</td></tr>`).join('')}</tbody></table></div></div>`;
 }
 const bySeason2 = (a, b) => seasonYear(a) - seasonYear(b);
 function flowTable(ms) {
@@ -1284,41 +1422,99 @@ function lineChart(pts, { fmt = v => nl(v, 1), note = '', marks = [] } = {}) {
     <text x="${L - 4}" y="${Y(hi) + 4}" text-anchor="end">${esc(fmt(hi))}</text><text x="${L - 4}" y="${Y(lo) + 4}" text-anchor="end">${esc(fmt(lo))}</text>
     <text x="${L}" y="${H - 6}">${esc(pts[0].x)}</text><text x="${W - Rm}" y="${H - 6}" text-anchor="end">${esc(pts[pts.length - 1].x)}</text></svg>${note ? `<p class="muted" style="margin:2px 0 0;font-size:12px">${note}</p>` : ''}`;
 }
+// per-season aggregates of a set of played matches; key(m) splits them (e.g. per series), '' = one group
+function seasonAgg(pm, key = () => '') {
+  const G = new Map();
+  const get = (k, s2) => { if (!G.has(k)) G.set(k, new Map()); const M = G.get(k); if (!M.has(s2)) M.set(s2, { clubs: new Set(), teams: new Set(), pl: new Set(), refs: new Set(), n: 0, nf: 0, goals: 0, close: 0, big: 0, ff: 0, pen: 0, penm: 0, hw: 0, dr: 0, mg: 0, gev: 0, ast: 0, pp: 0, codes: 0, lun: 0, lus: 0, tpts: new Map() }); return M.get(s2); };
+  for (const m of pm) {
+    const k = key(m); if (k == null) continue;
+    const o = get(k, m.s); o.n++;
+    for (const t of [m.h, m.a]) { o.teams.add(teamName(t)); const c = clubOfTeam(t); if (c) o.clubs.add(c); }
+    for (const i of D.rf.get(m.id) || []) if (i > 0) o.refs.add(i);
+    const lu = D.lu.get(m.id) || []; for (const l of lu) if (l[2] > 0) o.pl.add(l[2]);
+    if (m.ff) { o.ff++; continue; }
+    o.nf++; o.goals += m.hs + m.as; const d = Math.abs(m.hs - m.as); o.mg += d; if (d <= 1) o.close++; if (d >= 5) o.big++;
+    if (m.hs > m.as) o.hw++; else if (m.hs === m.as) o.dr++;
+    if (lu.length) { const per = new Map(); for (const l of lu) per.set(l[1], (per.get(l[1]) || 0) + 1); for (const v of per.values()) { o.lun++; o.lus += v; } }
+    const ev = D.ev.get(m.id);
+    if (ev && ev.length) {
+      if (D.penSeason.has(m.s)) { o.penm++; o.pen += ev.filter(e => e[1] === 'P').length; }
+      for (const e of ev) { if (e[1] === 'G') { o.gev++; if (e[6]) o.ast++; if (e[9]) o.codes++; if (hasCode(e[9], 'PP')) o.pp++; } else if (e[1] === 'A') o.ast++; }
+    }
+    for (const [t, side] of [[m.h, 0], [m.a, 1]]) { const tk = teamName(t); const x = o.tpts.get(tk) || (o.tpts.set(tk, { gp: 0, p: 0 }), o.tpts.get(tk)); x.gp++; const r = resFor(m, side); x.p += r === 'W' ? 2 : r === 'D' ? 1 : 0; }
+  }
+  return G;
+}
+const balanceOf = o => { const xs = [...o.tpts.values()].filter(x => x.gp >= 5).map(x => x.p / (2 * x.gp)); if (xs.length < 3) return null; const mu = xs.reduce((a, b) => a + b, 0) / xs.length; return Math.sqrt(xs.reduce((a, b) => a + (b - mu) ** 2, 0) / xs.length) * 100; };
+// key figures per season: [id, title, value(o), options]; null = not measurable that season (no zero)
+const TREND = [
+  ['goals', 'Goals per match', o => o.nf ? o.goals / o.nf : null, {}],
+  ['straf', 'Straffen per match', o => o.penm ? o.pen / o.penm : null, { note: 'Straffen staan pas in de verslagen vanaf 2013-14: daarvoor geen waarde, geen nul.' }],
+  ['marge', 'Gemiddeld doelpuntenverschil', o => o.nf ? o.mg / o.nf : null, { note: 'Gemiddeld verschil tussen winnaar en verliezer; hoger = meer eenzijdige matchen.' }],
+  ['nipt', 'Nipte matchen (≤ 1 goal) %', o => o.nf ? o.close / o.nf * 100 : null, { fmt: v => nl(v, 0) + '%' }],
+  ['ruim', 'Ruime uitslagen (≥ 5 goals) %', o => o.nf ? o.big / o.nf * 100 : null, { fmt: v => nl(v, 0) + '%' }],
+  ['thuis', 'Thuiswinst %', o => o.nf ? o.hw / o.nf * 100 : null, { fmt: v => nl(v, 0) + '%', note: 'Aandeel matchen gewonnen door de thuisploeg (gelijke spelen tellen niet als thuiswinst).' }],
+  ['gelijk', 'Gelijke spelen %', o => o.nf ? o.dr / o.nf * 100 : null, { fmt: v => nl(v, 0) + '%' }],
+  ['assist', 'Goals met assist %', o => o.gev >= 20 ? o.ast / o.gev * 100 : null, { fmt: v => nl(v, 0) + '%', note: 'Enkel seizoenen met doelpuntenverslagen; vroege verslagen registreren minder assists.' }],
+  ['pp', 'Powerplaygoals %', o => o.codes >= 10 && o.gev >= 20 ? o.pp / o.gev * 100 : null, { fmt: v => nl(v, 1) + '%', note: 'Aandeel goals in powerplay; enkel seizoenen waarin goals een code (PP, SH, PS) krijgen.' }],
+  ['balans', 'Competitieve balans', o => balanceOf(o), { note: 'Spreiding (standaardafwijking) van het puntenpercentage van de ploegen; lager = evenwichtiger. Het meest zinvol per reeks.' }],
+  ['ploegen', 'Ploegen', o => o.teams.size, { fmt: v => nl(v, 0) }],
+  ['spelers', 'Spelers per ploeg per match', o => o.lun && o.lus / o.lun >= 6 ? o.lus / o.lun : null, { note: 'Gemiddelde grootte van de opstelling. Vóór 2013-14 bevatten opstellingen enkel spelers met punten: daar geen waarde.' }],
+];
+// several series in one chart: one fixed colour per series (never by rank), legend + label at the end of each line
+const CMP = [['D1', 'var(--c1)'], ['D2', 'var(--c2)'], ['D3', 'var(--c3)'], ['D4', 'var(--c4)'], ['Dames', 'var(--c5)']];
+const cmpKey = m => { const n = serMap.get(m.t)?.norm || ''; if (n === 'Women') return 'Dames'; const k = levelOf(n); return k ? 'D' + k : null; };
+function multiLine(xs, lines, { fmt = v => nl(v, 1) } = {}) {
+  const ok = lines.flatMap(l => l.pts.filter(v => v != null && isFinite(v))); if (ok.length < 2) return '<p class="muted">Te weinig gegevens.</p>';
+  const W = 640, H = 220, L = 40, Rm = 52, T = 10, B = 24, lo = Math.min(0, ...ok), hi = Math.max(...ok) || 1;
+  const X = i => L + (xs.length > 1 ? i / (xs.length - 1) : 0.5) * (W - L - Rm), Y = v => T + (1 - (v - lo) / (hi - lo || 1)) * (H - T - B);
+  const ticks = [lo, (lo + hi) / 2, hi];
+  let out = `<svg class="spark multi" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(lines.map(l => l.name).join(', '))} per seizoen">`;
+  out += ticks.map(v => `<line x1="${L}" x2="${W - Rm}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${L - 4}" y="${Y(v) + 4}" text-anchor="end">${esc(fmt(v))}</text>`).join('');
+  out += `<text x="${L}" y="${H - 6}">${esc(xs[0])}</text><text x="${W - Rm}" y="${H - 6}" text-anchor="end">${esc(xs[xs.length - 1])}</text>`;
+  const ends = [];
+  for (const l of lines) {
+    const segs = []; let cur = [];
+    l.pts.forEach((v, i) => { if (v == null || !isFinite(v)) { if (cur.length) segs.push(cur); cur = []; } else cur.push([X(i), Y(v)]); }); if (cur.length) segs.push(cur);
+    out += segs.map(sg => sg.length > 1 ? `<polyline points="${sg.map(p => p.map(q => q.toFixed(1)).join(',')).join(' ')}" fill="none" stroke="${l.color}" stroke-width="2"/>` : '').join('');
+    out += l.pts.map((v, i) => v == null || !isFinite(v) ? '' : `<circle cx="${X(i).toFixed(1)}" cy="${Y(v).toFixed(1)}" r="3.5" fill="${l.color}" stroke="var(--panel)" stroke-width="1.5"><title>${esc(l.name)} ${esc(xs[i])}: ${esc(fmt(v))}</title></circle>`).join('');
+    const li = l.pts.map((v, i) => v == null || !isFinite(v) ? -1 : i).filter(i => i >= 0).pop();
+    if (li != null) ends.push({ y: Y(l.pts[li]), x: X(li), name: l.name });
+  }
+  ends.sort((a, b) => a.y - b.y); for (let i = 1; i < ends.length; i++) if (ends[i].y - ends[i - 1].y < 12) ends[i].y = ends[i - 1].y + 12;  // labels never overlap
+  out += ends.map(e => `<text x="${e.x + 6}" y="${e.y + 4}" class="lbl">${esc(e.name)}</text>`).join('');
+  return out + '</svg>' + `<p class="legend">${lines.map(l => `<span><i style="background:${l.color}"></i>${esc(l.name)}</span>`).join('')}</p>`;
+}
 V.historiek = async (el) => {
   const hm = D.matches.filter(m => matchOk(m, { team: false, season: false }));
   const pm = played(hm);
   const seasons = [...new Set(hm.map(m => m.s))].sort(bySeason);
-  const S = new Map(seasons.map(s2 => [s2, { clubs: new Set(), teams: new Set(), pl: new Set(), refs: new Set(), n: 0, nf: 0, goals: 0, close: 0, big: 0, ff: 0, pen: 0, penm: 0, tpts: new Map() }]));
-  for (const m of pm) {
-    const o = S.get(m.s); o.n++;
-    for (const t of [m.h, m.a]) { o.teams.add(teamName(t)); const c = clubOfTeam(t); if (c) o.clubs.add(c); }
-    for (const i of D.rf.get(m.id) || []) if (i > 0) o.refs.add(i);
-    for (const l of D.lu.get(m.id) || []) if (l[2] > 0) o.pl.add(l[2]);
-    if (m.ff) { o.ff++; continue; }
-    o.nf++; o.goals += m.hs + m.as; const d = Math.abs(m.hs - m.as); if (d <= 1) o.close++; if (d >= 5) o.big++;
-    const ev = D.ev.get(m.id); if (D.penSeason.has(m.s) && ev && ev.length) { o.penm++; o.pen += ev.filter(e => e[1] === 'P').length; }
-    for (const [t, side] of [[m.h, 0], [m.a, 1]]) { const k = teamName(t); const x = o.tpts.get(k) || (o.tpts.set(k, { gp: 0, p: 0 }), o.tpts.get(k)); x.gp++; const r = resFor(m, side); x.p += r === 'W' ? 2 : r === 'D' ? 1 : 0; }
-  }
-  const P = f => seasons.map(s2 => ({ x: seasonName(s2), y: f(S.get(s2), s2) }));
-  const balance = o => { const xs = [...o.tpts.values()].filter(x => x.gp >= 5).map(x => x.p / (2 * x.gp)); if (xs.length < 3) return null; const mu = xs.reduce((a, b) => a + b, 0) / xs.length; return Math.sqrt(xs.reduce((a, b) => a + (b - mu) ** 2, 0) / xs.length) * 100; };
-  const penStart = seasons.find(s2 => D.penSeason.has(s2)), refMarks = [{ x: '2013-14', t: 'Straffen worden geregistreerd vanaf 2013-14' }];
+  const S = seasonAgg(pm).get('') || new Map();
+  const P = f => seasons.map(s2 => ({ x: seasonName(s2), y: S.get(s2) ? f(S.get(s2), s2) : null }));
+  const refMarks = [{ x: '2013-14', t: 'Straffen worden geregistreerd vanaf 2013-14' }];
   const charts = [
     ['Clubs', P(o => o.clubs.size), { fmt: v => nl(v, 0) }],
-    ['Ploegen', P(o => o.teams.size), { fmt: v => nl(v, 0) }],
     ['Spelers in opstellingen', P(o => o.pl.size || null), { fmt: v => nl(v, 0), note: 'Enkel spelers in een opstelling; oude seizoenen hebben minder opstellingen.' }],
     ['Scheidsrechters', P(o => o.refs.size || null), { fmt: v => nl(v, 0), note: 'Seizoenen zonder waarde: scheidsrechters (nog) niet in de data.' }],
-    ['Goals per match', P(o => o.nf ? o.goals / o.nf : null), {}],
-    ['Straffen per match', P((o, s2) => o.penm ? o.pen / o.penm : null), { note: 'Straffen staan pas in de verslagen vanaf 2013-14: daarvoor geen waarde, geen nul.', marks: refMarks }],
-    ['Nipte matchen (≤ 1 goal) %', P(o => o.nf ? o.close / o.nf * 100 : null), { fmt: v => nl(v, 0) + '%' }],
-    ['Ruime uitslagen (≥ 5 goals) %', P(o => o.nf ? o.big / o.nf * 100 : null), { fmt: v => nl(v, 0) + '%' }],
     ['Forfaits', P(o => o.ff), { fmt: v => nl(v, 0) }],
-    ['Competitieve balans', P(o => balance(o)), { fmt: v => nl(v, 1), note: 'Spreiding (standaardafwijking) van het puntenpercentage van de ploegen; lager = evenwichtiger. Enkel zinvol binnen één reeks.' }],
+    ...TREND.map(([id, t2, f, o]) => [t2, P(f), id === 'straf' ? { ...o, marks: refMarks } : o]),
   ];
+  // series compared: same key figure, one line per division (all seasons; the phase filter applies, the series filter not)
+  const cm = played(D.matches.filter(m => m.fase !== 'beker' && (!F.fases.size || F.fases.has(m.fase))));
+  const CG = seasonAgg(cm, cmpKey), cSeasons = [...new Set(cm.map(m => m.s))].sort(bySeason);
+  const metric = TREND.find(x => x[0] === sortState.cmpm) || TREND[0];
+  const cmpLines = CMP.filter(([k]) => CG.has(k)).map(([k, color]) => ({ name: k, color, pts: cSeasons.map(s2 => { const o = CG.get(k).get(s2); return o ? metric[2](o) : null; }) }));
+  const cmpTbl = `<details class="cov info"><summary>Toon als tabel</summary><div class="scroll"><table><thead><tr><th class="l">Seizoen</th>${cmpLines.map(l => `<th>${esc(l.name)}</th>`).join('')}</tr></thead><tbody>${cSeasons.map((s2, i) => `<tr><td class="l">${esc(seasonName(s2))}</td>${cmpLines.map(l => `<td>${l.pts[i] == null ? '–' : esc((metric[3].fmt || (v => nl(v, 1)))(l.pts[i]))}</td>`).join('')}</tr>`).join('')}</tbody></table></div></details>`;
+  const cmpCard = `<div class="card"><h3>Reeksen vergelijken</h3>${cap('Eén kerncijfer per seizoen, met een lijn per reeks (D1 tot D4 en dames). Zo zie je of een evolutie in heel het Belgische floorball speelt of in één reeks. Reeksen met weinig matchen (bv. de eerste damesseizoenen) schommelen sterker. De reeksfilter geldt hier niet, de fasefilter wel.')}
+    <div class="tools"><label class="muted" for="cmpm">Kerncijfer</label><select id="cmpm">${TREND.map(([id, t2]) => `<option value="${id}">${esc(t2)}</option>`).join('')}</select></div>
+    ${multiLine(cSeasons.map(seasonName), cmpLines, { fmt: metric[3].fmt || (v => nl(v, 1)) })}${metric[3].note ? `<p class="muted" style="margin:2px 0 0;font-size:12px">${metric[3].note}</p>` : ''}${cmpTbl}</div>`;
   // champions: per season and series (senior and women series): winner of the last title play-off match, otherwise 1st of the official standings
   const champ = [];
   const serSel = F.series.size ? [...F.series] : ['Adults D1', 'Adults', 'Women'];
   for (const s2 of seasons) for (const sn of serSel) {
     const sm = pm.filter(m => m.s === s2 && serMap.get(m.t)?.norm === sn); if (!sm.length) continue;
+    const P = [...new Set(sm.map(m => m.t))].map(prizes).find(x => x && x[1] != null);
+    if (P) { champ.push({ s: s2, season: seasonName(s2), ser: sn, who: teamName(P[1]), r2: P[2] != null ? teamName(P[2]) : '', r3: P[3] != null ? teamName(P[3]) : '', sc: P.S.map(playerName).join(', '), how: 'officieel (federatie)' }); continue; }
     const po = sm.filter(m => m.fase === 'playoffs' && !m.ff);
     let who = '', how = '';
     if (po.length) {
@@ -1327,9 +1523,11 @@ V.historiek = async (el) => {
       const r = resFor(fin, 0); if (r !== 'D') { who = teamName(r === 'W' ? fin.h : fin.a); how = `play-offs: ${teamName(fin.h)} – ${teamName(fin.a)} ${fin.hs}-${fin.as} (${dstr(fin.d)})`; }
     }
     if (!who) { const reg = sm.filter(m => m.fase === 'regulier'); const pool = reg.length ? reg : sm.filter(m => m.fase !== 'beker' && m.fase !== 'promdeg'); const byR = new Map(); pool.forEach(m => byR.set(m.r, (byR.get(m.r) || 0) + 1)); const rid = [...byR].sort((a, b) => b[1] - a[1])[0]?.[0]; if (rid != null) { const rm = D.matches.filter(m => m.r === rid); const tab = officialSort(teamTable(rm, false), rm); if (tab.length) { who = tab[0].name; const open = rm.some(m => !m.pl), curS = D.meta.seasons.find(x => x.cur)?.id === s2; how = `1e in het klassement (${tab[0].pts} pnt)${open ? (curS ? ' – seizoen nog bezig' : ' – seizoen niet volledig afgewerkt') : ''}${!po.length && sm.some(m => m.fase === 'playoffs') ? '' : ''}`; } } }
-    if (who) champ.push({ s: s2, season: seasonName(s2), ser: sn, who, how });
+    if (who) champ.push({ s: s2, season: seasonName(s2), ser: sn, who, r2: '', r3: '', sc: '', how: 'afgeleid: ' + how });
   }
-  const ct = table('champ', [{ k: 'season', h: 'Seizoen', l: true, v: r => seasonYear(r.s) }, { k: 'ser', h: 'Reeks', l: true }, { k: 'who', h: 'Kampioen', l: true, b: true }, { k: 'how', h: 'Op basis van', l: true }], champ, { key: 'season', limit: 60, stack: false });
+  const ct = table('champ', [{ k: 'season', h: 'Seizoen', l: true, v: r => seasonYear(r.s) }, { k: 'ser', h: 'Reeks', l: true }, { k: 'who', h: 'Kampioen', l: true, b: true },
+    { k: 'r2', h: 'Tweede', l: true }, { k: 'r3', h: 'Derde', l: true }, { k: 'sc', h: 'Topschutter', l: true }, { k: 'how', h: 'Bron', l: true }], champ, { key: 'season', limit: 60, stack: false });
+  const titles = new Map(); for (const c of champ) titles.set(c.who, (titles.get(c.who) || 0) + 1);
   // records
   const nf = pm.filter(m => !m.ff);
   const bigW = [...nf].sort((a, b) => Math.abs(b.hs - b.as) - Math.abs(a.hs - a.as))[0], most = [...nf].sort((a, b) => (b.hs + b.as) - (a.hs + a.as))[0];
@@ -1339,12 +1537,16 @@ V.historiek = async (el) => {
   const clubSeasons = new Map(); for (const [s2, o] of S) for (const c of o.clubs) clubSeasons.set(c, (clubSeasons.get(c) || 0) + 1);
   const rec = (lab, val, m) => `<div><span class="muted">${lab}</span><b>${val}</b>${m ? `<span class="muted">${dstr(m.d)} · ${esc(teamName(m.h))} – ${esc(teamName(m.a))}</span>` : ''}</div>`;
   el.innerHTML = `<p class="note">Historiek over <b>alle seizoenen</b> in de databank; de filters Niveau, Reeks en Fase gelden wel, de seizoen- en periodefilter niet. Een sprong in een lijn kan ook een registratiewijziging zijn (bv. straffen pas vanaf 2013-14, scheidsrechters stapsgewijs aangevuld) en niet altijd een echte verandering.</p>
-  <div class="card"><h3>Trends per seizoen</h3>${cap('Elke lijn is één kerncijfer per seizoen. Ga met de muis over een punt voor de waarde.')}<div class="lc">${charts.map(([t2, pts, o]) => `<div><h4>${esc(t2)}</h4>${lineChart(pts, o)}</div>`).join('')}</div></div>
-  <div class="card"><h3>Kampioenen</h3>${cap(`Per seizoen de kampioen van ${esc(serSel.join(', '))} (kies een reeks om een andere reeks te zien): de winnaar van de laatste play-offmatch, anders de eerste in het klassement.`)}${ct.html}<p class="note">Afgeleid uit de uitslagen; de federatie publiceert geen kampioenenlijst in deze data. Controleer bij twijfel op floorballbelgium.be.</p></div>
+  <div class="card"><h3>Trends per seizoen</h3>${cap(`Elke lijn is één kerncijfer per seizoen over ${F.series.size ? esc([...F.series].join(', ')) : 'alle gekozen reeksen samen'}. Ga met de muis over een punt voor de waarde. Kies een reeks bovenaan om één competitie te volgen.`)}<div class="lc">${charts.map(([t2, pts, o]) => `<div><h4>${esc(t2)}</h4>${lineChart(pts, o)}</div>`).join('')}</div></div>
+  ${cmpCard}
+  <div class="card"><h3>Kampioenen</h3>${cap(`Per seizoen het podium van ${esc(serSel.join(', '))} (kies een reeks om een andere reeks te zien).`)}${ct.html}
+  ${titles.size ? `<h3 style="margin-top:14px">Titels per ploeg</h3>${bars([...titles].sort((a, b) => b[1] - a[1]).map(([n, v]) => ({ n, v })), { fmt: v => v + (v === 1 ? ' titel' : ' titels'), top: 12 })}` : ''}
+  <p class="note">Bron “officieel”: de prijzenlijst van de federatie (kampioen, tweede, derde, topschutter). Waar die ontbreekt, is de kampioen afgeleid uit de uitslagen: de winnaar van de laatste play-offmatch, anders de eerste in het klassement.</p></div>
   <div class="card"><h3>Records</h3>${cap('Uitschieters over alle seizoenen in de selectie.')}<div class="rec">${bigW ? rec('Grootste overwinning', `${bigW.hs}-${bigW.as}`, bigW) : ''}${most ? rec('Meeste goals in één match', most.hs + most.as, most) : ''}${pg ? rec(`Meeste goals van een speler in één match: ${esc(playerName(pg.id))}`, pg.g, pg.m) : ''}</div>
   <h3 style="margin-top:14px">Topschutters aller tijden</h3>${bars(allTime.map(p => ({ n: p.name, v: p.g, v2: p.a, p, sub: `${p.gp} M · ${p.nseas} seiz.` })), { fmt: (v, i) => `${i.p.g}+${i.p.a}=${i.p.pts}`, top: 15 })}
   <h3 style="margin-top:14px">Langst actieve clubs</h3>${bars([...clubSeasons].sort((a, b) => b[1] - a[1]).map(([c, v]) => ({ n: clubName(c), v })), { fmt: v => `${v} seizoenen`, top: 10 })}</div>`;
   ct.bind(el); bindMatchRows(el);
+  $('#cmpm').value = metric[0]; $('#cmpm').onchange = e => { sortState.cmpm = e.target.value; render(); };
 };
 
 // ---------- routing & render
@@ -1394,7 +1596,7 @@ function readUrl() {
 addEventListener('claude:export', e => { const t = $('#main table'); if (exportRows && t) e.detail.setRows('#' + t.id, exportRows()); });
 
 // ---------- test hook (used by the automated tests; harmless for visitors)
-window.__fb = { D, F, structNote, openMatch: id => openMatch(id), refStats: ms => refStats(ms), niveauOf, officialSort, filtered, played, teamTable, playerStats, teamEventStats, coverage, stateStats, timeline, seasonRows, clubOfTeam, flowRows: ms => flowTable(ms).rows, onFilter: () => onFilter(), render: () => render() };
+window.__fb = { D, F, structNote, openMatch: id => openMatch(id), refStats: ms => refStats(ms), niveauOf, officialSort, filtered, played, teamTable, playerStats, teamEventStats, coverage, stateStats, timeline, seasonRows, clubOfTeam, flowRows: ms => flowTable(ms).rows, endOfSeason, prizes, nextMove, knockout, seasonName, teamName, onFilter: () => onFilter(), render: () => render() };
 
 // ---------- boot
 (async () => {
@@ -1429,7 +1631,7 @@ window.__fb = { D, F, structNote, openMatch: id => openMatch(id), refStats: ms =
     if (saved) { (saved.niveau || []).forEach(n => F.niveau.add(n)); saved.seasons.forEach(s => F.seasons.add(s)); saved.series.forEach(s => F.series.add(s)); saved.teams.forEach(t => F.teams.add(t)); (saved.fases || []).forEach(f => F.fases.add(f)); F.from = saved.from || 0; F.to = saved.to || 0; F.ffField = !!saved.ffField; F.rel = !!saved.rel; }
     else F.seasons.add(cur.id);
     W.season = multiSelect($('#dd-season'), { label: 'lb-season', allText: 'Alle seizoenen', set: F.seasons, search: false, options: () => [...meta.seasons].reverse().map(s => ({ v: s.id, t: s.name + (s.cur ? ' (huidig)' : '') })), onChange: () => { W.series.draw(); W.fase.draw(); onFilter(); } });
-    if (location.hash.includes('?')) readUrl();  // a shared link wins over the remembered filters
+    if (location.hash.includes('?')) { readUrl(); W.season.summary(); }  // a shared link wins over the remembered filters
     W.niveau = multiSelect($('#dd-niveau'), { label: 'lb-niveau', allText: 'Alle niveaus', set: F.niveau, search: false, options: () => NIVEAUS.map(n => ({ v: n, t: n })), onChange: () => { W.series.draw(); W.fase.draw(); onFilter(); } });
     W.series = multiSelect($('#dd-series'), { label: 'lb-series', allText: 'Alle reeksen', set: F.series, options: seriesOptions, onChange: onFilter });
     W.team = multiSelect($('#dd-team'), { label: 'lb-team', allText: 'Alle ploegen', set: F.teams, options: teamOptions, onChange: onFilter });
