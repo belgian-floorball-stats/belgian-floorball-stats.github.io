@@ -9,6 +9,7 @@ import datetime
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -218,6 +219,54 @@ class PipelineTest(unittest.TestCase):
         self.assertEqual(errors, [])
         self.assertNotIn(90, [i for f in ("s1.json", "s2.json") for x in read(prev, f).get("rf", []) for i in x[1:]])
         self.assertNotIn("Rita", json.dumps(read(prev, "players.json")))
+
+    def test_removed_person_nowhere_in_published_files(self):
+        # 11 = assist giver and lineup player, 90 = referee, 10 = best scorer (prize list)
+        d = self.published("rm", hidden="11,90,10")
+        self.assertEqual(check_data.check(d, None, self.cfg)[0], [])
+        meta, pl = read(d, "meta.json"), read(d, "players.json")
+        eindstand.apply(meta, read(d, "matches.json"), quiet(eindstand.fetch, bff), pl, {11: -1, 90: -2, 10: -3})
+        with open(os.path.join(d, "meta.json"), "w") as fh:
+            json.dump(meta, fh)
+        blob = ""
+        for n in os.listdir(d):
+            if n.endswith(".json"):
+                with open(os.path.join(d, n), encoding="utf-8") as fh:
+                    blob += fh.read()
+        for name in ("Assist Bo", "Ref Rita", "Alpha Ann"):  # names of the removed people, in no published file
+            self.assertNotIn(name, blob)
+        for k in ("11", "90", "10"):
+            self.assertNotIn(k, pl, "geen spelersrecord")
+        for n in os.listdir(d):
+            if re.match(r"s\d+\.json$", n):
+                sd = read(d, n)
+                ids = {x for e in sd["ev"] for x in (e[5], e[6], e[7])} | {l[2] for l in sd["lu"]} | {i for x in sd.get("rf", []) for i in x[1:]}
+                self.assertFalse(ids & {11, 90, 10}, n)
+        self.assertFalse([x for x in meta.get("prijzen", []) if x[2] in (11, 90, 10)], "geen prijs op naam van een verwijderde persoon")
+        # assists of the removed player still count for the scorer, under the pseudonym
+        self.assertTrue(any(e[6] < 0 for n in os.listdir(d) if re.match(r"s\d+\.json$", n) for e in read(d, n)["ev"] if e[1] == "G"))
+
+    def test_same_initials_numbered_and_stable(self):
+        d = os.path.join(self.tmp, "d")
+        self.build(d, full=True)
+        pl = read(d, "players.json")
+        # three people shown as "X. Y.": numbered, stable between runs, lone initials stay plain
+        for k in ("701", "702", "703"):
+            pl[k] = ["X. Y.", "X. Y."]
+        pl["704"] = ["Q. Z.", "Q. Z."]
+        with open(os.path.join(d, "players.json"), "w") as fh:
+            json.dump(pl, fh)
+        quiet(privacy.apply, d, self.cfg)
+        pl = read(d, "players.json")
+        self.assertEqual([pl[k][0] for k in ("701", "702", "703")], ["X. Y. (1)", "X. Y. (2)", "X. Y. (3)"])
+        self.assertEqual(pl["704"][0], "Q. Z.")
+        del pl["702"]  # one of them leaves: the others keep their number
+        with open(os.path.join(d, "players.json"), "w") as fh:
+            json.dump(pl, fh)
+        quiet(privacy.apply, d, self.cfg)
+        pl = read(d, "players.json")
+        self.assertEqual((pl["701"][0], pl["703"][0]), ("X. Y. (1)", "X. Y. (3)"))
+        self.assertNotIn("701", pl["701"][0])
 
     def test_official_prizes(self):
         d = os.path.join(self.tmp, "d")
@@ -542,6 +591,8 @@ class ApiClientTest(unittest.TestCase):
     def setUp(self):
         self.saved = (bff.BASE, bff.MIN_INTERVAL, bff.CACHE)
         bff.MIN_INTERVAL = 0
+        bff._interval[0] = 0
+        bff._fails[0] = 0
         bff.CACHE = tempfile.mkdtemp()
         bff._stopped[0] = False
         os.environ["BFF_BACKOFF"] = "0"
@@ -550,6 +601,19 @@ class ApiClientTest(unittest.TestCase):
         bff.BASE, bff.MIN_INTERVAL, bff.CACHE = self.saved
         bff._stopped[0] = False
         os.environ.pop("BFF_BACKOFF", None)
+
+    def test_stops_after_failures_in_a_row(self):
+        bff.BASE, hits = self.serve([500] * 20)
+        with self.assertRaises(bff.ApiError):
+            bff.get("x.php", {"id": 1, "command": "event"})
+        with self.assertRaisesRegex(bff.ApiError, "na elkaar"):
+            bff.get("x.php", {"id": 2, "command": "event"})
+        self.assertEqual(len(hits), bff.MAX_FAILS_IN_ROW, "na 8 mislukte verzoeken op rij geen enkel verzoek meer")
+        with self.assertRaises(bff.ApiError):
+            bff.get("x.php", {"id": 3, "command": "event"})
+        self.assertEqual(len(hits), bff.MAX_FAILS_IN_ROW)
+        self.assertIn("verzoeken", bff.report())
+        self.assertIn("contact:", bff.USER_AGENT)
 
     def test_retry_then_success(self):
         bff.BASE, hits = self.serve([503, 502, 200])

@@ -70,7 +70,7 @@ Website: `https://belgian-floorball-stats.github.io/` (na installatie)
 | `site/robots.txt` | Instructies voor zoekmachines (zie §5). |
 | `scripts/build_site.py` | Stuurt het geheel aan: vorige data → update → privacy → controle → site. |
 | `scripts/update.py` | Incrementele (of volledige) update vanuit de federatie-API. |
-| `scripts/bff.py` | API-client: enkel leesverzoeken, max. 2,5 per seconde, tijdelijke cache per run. |
+| `scripts/bff.py` | API-client: enkel leesverzoeken, één tegelijk, max. 1 per seconde (trager als de server traag antwoordt), tijdelijke cache per run. |
 | `scripts/teams.py` | Brengt spellingvarianten van dezelfde ploeg samen (zie §9). |
 | `scripts/convert.py` | Zet de verslagen om, ook het oude formaat van vóór 2013-14, en herstelt verkeerd gecodeerde namen. |
 | `scripts/privacy.py` | Verwijderingsverzoeken, initialen voor jeugdspelers, dataminimalisatie. |
@@ -145,8 +145,8 @@ Website: `https://belgian-floorball-stats.github.io/` (na installatie)
 14. Tabblad **Actions** → klik op de groene knop als GitHub vraagt om workflows toe te laten.
 15. Links **Site bijwerken en publiceren** → **Run workflow** → vink **Volledige opbouw** aan →
     **Run workflow**. Doe dit liefst 's avonds of 's nachts. Dit haalt eenmalig alle seizoenen op:
-    ± 13.500 verzoeken, bewust trager (1,5 per seconde) om de server van de federatie te sparen,
-    samen ongeveer 2,5 uur. Weigert de federatie (HTTP 403/429), dan stopt de opbouw meteen.
+    ± 13.500 verzoeken aan maximaal 1 per seconde om de server van de federatie te sparen,
+    samen ongeveer 4 uur. Weigert de federatie (HTTP 403/429), dan stopt de opbouw meteen.
 16. Als beide jobs (*build* en *deploy*) groen zijn: de link staat bij de *deploy*-job, en de site
     staat op `https://belgian-floorball-stats.github.io/`.
 17. Controleer op de site: bovenaan staat "Laatste data-update: …", en onderaan links naar de
@@ -416,10 +416,16 @@ python3 -m http.server -d _site 8000                       # bekijk op http://lo
   Ploegen (+ ploegprofiel bij één ploeg), Clubs, Spelers, Keepers, Straffen, Arbitrage,
   Scheidsrechters (lijst, duo's, profielen), Spelersprofiel (records, tegenstanders, vergelijken)
   en Historiek (trends, reeksen vergelijken, kampioenen, titels, records over alle seizoenen).
-  Klassement toont per reeks eerst de eindstand (v1.7.0).
+  Klassement toont per reeks eerst de eindstand (v1.7.0). Straffen toont per strafcode welke spelers
+  en ploegen het grootste aandeel hebben (v1.7.2), en per seizoen vergelijkbare strafcategorieën of
+  strafcodes per 100 matchen met de IFF-spelregeledities gemarkeerd (v1.9.0). Scheidsrechters tonen
+  verwacht per match, het verschil, een waarschuwing onder 20 matchen, duo-profielen en een CSV-export
+  voor het scheidsrechterscomité (v1.9.0). Bovenaan staat een globale zoekbalk (v1.8.0).
 - **Deelbare links:** het tabblad en de filters staan in het adres, bv.
-  `#klassement?s=29&r=Adults%20D1`. *Kopieer link* zet dat adres op het klembord; *Wis filters*
-  zet alles terug op het huidige seizoen.
+  `#klassement?s=29&r=Adults%20D1`; ook een open match (`m=`), een profiel (`p=`, `sr=`, `duo=`),
+  de zoekterm (`q=`), het minimum (`min=`), de sortering (`o=`), de strafcode (`code=`) en de club
+  (`club=`). *Kopieer link* zet dat adres op het klembord; *Wis filters* zet alles terug op het
+  huidige seizoen.
 - **Niveau:** Senioren (alle herenreeksen), Jeugd (U-reeksen), Dames, Beker. Een selectie over
   meerdere niveaus krijgt een melding.
 - **Eindstand en kampioenen (v1.7.0):** elke build haalt met één leesverzoek de prijzenlijst van de
@@ -451,9 +457,10 @@ python3 -m http.server -d _site 8000                       # bekijk op http://lo
   Met een periode of "gespeelde score bij forfait" is het een analytische rangschikking.
 - **Scheidsrechters:** per match de twee scheidsrechters (`command: "referee"`; de federatie
   registreert ze pas vanaf 2013-14, en ook daarna niet bij elke match) en de
-  aangeduide club. Een bestaande publicatie krijgt ze stapsgewijs: elke run vult 4.000 oudere
-  matchen aan (meest recente eerst); met het veld *scheidsrechters_aanvullen* (bv. 10000) gaat het in
-  één manuele run. Scheidsrechters komen uit hetzelfde register als spelers: dezelfde
+  aangeduide club. Een bestaande publicatie krijgt ze stapsgewijs: elke dagelijkse run vult 300
+  oudere matchen aan (meest recente eerst, enkel vanaf 2013-14); een grotere historische aanvulling
+  start je manueel met het veld *scheidsrechters_aanvullen* (max. 4.000 per run). Een match die al
+  opgehaald werd (ook zonder scheidsrechters) wordt nooit opnieuw gevraagd. Scheidsrechters komen uit hetzelfde register als spelers: dezelfde
   privacyregels gelden (initialen voor mogelijk minderjarigen, privéprofiel); een verwijderde
   persoon wordt als scheidsrechter weggelaten. De API geeft "id -1, N/A" als er geen (tweede)
   scheidsrechter is: dat is geen persoon en wordt niet bewaard (vóór v1.7.1 wel, als
@@ -491,7 +498,12 @@ python3 -m http.server -d _site 8000                       # bekijk op http://lo
 **API-gebruik:**
 - Enkel de leesverzoeken die floorballbelgium.be zelf ook doet. De bodies bevatten enkel `id`,
   `command` en dergelijke; er wordt geen login gebruikt en geen persoonsgegevens verstuurd.
-- Snelheid: maximaal 2,5 verzoeken per seconde, en 1,5 per seconde bij een volledige opbouw.
+- Snelheid: één verzoek tegelijk, maximaal 1 per seconde. Antwoordt de server trager dan 2 s, dan
+  wordt de pauze groter (tot 10 s). Retry-After wordt gerespecteerd; bij 401/403/407/429 of 8 mislukte
+  verzoeken op rij stopt de run. De User-Agent noemt het project en zijn GitHub-adres. Elke run logt
+  het aantal verzoeken, fouten en antwoordtijden (zonder ids of inhoud).
+- Normale dagelijkse update: enkel nieuwe en recente matchen (± enkele tientallen verzoeken) plus
+  maximaal 300 matchen historische aanvulling. Grote aanvullingen enkel manueel.
 - Tijdelijke fouten (time-out, 5xx) worden opnieuw geprobeerd met exponentiële backoff: 2, 4, 8 en
   16 s.
 - Bij 401, 403 of 429 stopt de hele run meteen.

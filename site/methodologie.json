@@ -1,0 +1,278 @@
+{
+ "uitleg": "Statistische definities van Belgian Floorball Stats. Eén definitie per maatstaf, voor alle tabbladen. Bij een wijziging: ook app.js en de tests aanpassen.",
+ "groepen": [
+  {
+   "titel": "Matchen",
+   "items": [
+    {
+     "naam": "Gespeelde match",
+     "def": "Match met een uitslag van de federatie. Forfaits tellen mee (als 0-5).",
+     "noemer": "–",
+     "forfait": "Inbegrepen. Een forfait dat al vóór de matchdatum geregistreerd werd, telt in het klassement maar niet als recente uitslag, vorm of laatste speeldag.",
+     "ontbreekt": "Match zonder uitslag na de datum: 'nog geen uitslag' (uitgesteld of afgelast is niet af te leiden uit de bron)."
+    },
+    {
+     "naam": "Matchstatus",
+     "def": "Gespeeld · forfait (zonder verslag) · forfait met verslag (er werd gespeeld, de federatie rekent forfait) · forfait vooraf geregistreerd · nog te spelen · nog geen uitslag.",
+     "noemer": "–",
+     "forfait": "–",
+     "ontbreekt": "–"
+    },
+    {
+     "naam": "Goals per match",
+     "def": "Goals volgens de officiële score (verlenging inbegrepen, strafslagen na verlenging niet).",
+     "noemer": "Gespeelde matchen zonder forfait.",
+     "forfait": "Uitgesloten.",
+     "ontbreekt": "–"
+    },
+    {
+     "naam": "Nipte / ruime match",
+     "def": "Doelpuntenverschil ≤ 1 / ≥ 5.",
+     "noemer": "Gespeelde matchen zonder forfait.",
+     "forfait": "Uitgesloten.",
+     "ontbreekt": "–"
+    },
+    {
+     "naam": "Thuiswinst %",
+     "def": "Matchen gewonnen door de thuisploeg.",
+     "noemer": "Gespeelde matchen zonder forfait (gelijke spelen in de noemer).",
+     "forfait": "Uitgesloten.",
+     "ontbreekt": "–"
+    }
+   ]
+  },
+  {
+   "titel": "Klassement en ploegen",
+   "items": [
+    {
+     "naam": "Punten",
+     "def": "2 voor winst, 1 voor gelijk, 0 voor verlies.",
+     "noemer": "–",
+     "forfait": "0-5; als beide ploegen forfait geven, verliezen ze allebei.",
+     "ontbreekt": "–"
+    },
+    {
+     "naam": "Volgorde bij gelijke punten",
+     "def": "Punten, overwinningen, onderling resultaat (punten, doelsaldo, goals), doelsaldo, gescoorde goals. Het onderlinge resultaat geldt enkel als de betrokken ploegen allemaal even vaak tegen elkaar speelden én de fase geen nog te spelen matchen meer heeft; zolang er matchen komen, beslist het doelsaldo (zoals de federatie). Getoetst: 181 van de 185 fases identiek aan de federatie; de 4 afwijkingen staan hieronder en bij de fase zelf.",
+     "noemer": "–",
+     "forfait": "Zoals hierboven.",
+     "ontbreekt": "–"
+    },
+    {
+     "naam": "Pnt/M, Pnt %, W %",
+     "def": "Punten ÷ matchen; punten ÷ (2 × matchen); overwinningen ÷ matchen.",
+     "noemer": "Gespeelde matchen (forfaits inbegrepen).",
+     "forfait": "Inbegrepen.",
+     "ontbreekt": "–"
+    },
+    {
+     "naam": "Competitieve balans",
+     "def": "Standaardafwijking van het puntenpercentage van de ploegen (× 100). Lager = evenwichtiger.",
+     "noemer": "Ploegen met minstens 5 matchen; minstens 3 ploegen.",
+     "forfait": "Inbegrepen.",
+     "ontbreekt": "Geen waarde onder die minima."
+    },
+    {
+     "naam": "Eindstand en volgend seizoen",
+     "def": "Podium officieel uit de prijzenlijst van de federatie; anders afgeleid uit play-offs of klassement (zo vermeld). Volgend seizoen = de reeks waarin de ploeg het volgende seizoen effectief speelt.",
+     "noemer": "–",
+     "forfait": "–",
+     "ontbreekt": "Geen eindrangschikking bij groepsfases of een lopend seizoen."
+    },
+    {
+     "naam": "Aanval tegenover verdediging",
+     "def": "Per ploeg goals voor en goals tegen per match in de selectie; de stippellijnen zijn de gemiddelden van de getoonde ploegen, gewogen naar hun aantal matchen.",
+     "noemer": "Gespeelde matchen van de ploeg in de selectie (minstens 3).",
+     "forfait": "Telt als 0-5, zoals in het klassement.",
+     "ontbreekt": "Ploegen met minder dan 3 matchen worden niet getoond."
+    }
+   ]
+  },
+  {
+   "titel": "Spelers en keepers",
+   "items": [
+    {
+     "naam": "M (matchen van een speler)",
+     "def": "Matchen waarin de speler in de opstelling of in het doelpuntenverslag staat.",
+     "noemer": "–",
+     "forfait": "Forfaits zonder verslag hebben geen spelers.",
+     "ontbreekt": "Oude seizoenen hebben minder opstellingen: dan tellen enkel matchen waarin de speler scoorde of assisteerde."
+    },
+    {
+     "naam": "Geregistreerde deelname",
+     "def": "M ÷ alle matchen van zijn ploeg(en) in de selectie.",
+     "noemer": "Alle matchen van de ploeg, ook van vóór of na zijn periode bij die ploeg.",
+     "forfait": "Inbegrepen in de noemer.",
+     "ontbreekt": "–"
+    },
+    {
+     "naam": "Goals, assists, punten",
+     "def": "Uit het doelpuntenverslag als de match er een heeft, anders uit de opstelling. Punten = goals + assists.",
+     "noemer": "Per match: ÷ M.",
+     "forfait": "–",
+     "ontbreekt": "–"
+    },
+    {
+     "naam": "PPG, SHG, PSG",
+     "def": "Goals met code PP (powerplay), SH (ondertal), PS (strafslag); gecombineerde codes (bv. PP+WG) tellen.",
+     "noemer": "Matchen van de speler in seizoenen waarin goals een code krijgen.",
+     "forfait": "–",
+     "ontbreekt": "'–' als geen enkele match van de speler codes had."
+    },
+    {
+     "naam": "GWG",
+     "def": "De goal die de winnaar één goal voor zette op het eindtotaal van de verliezer.",
+     "noemer": "Matchen met goaltijden.",
+     "forfait": "–",
+     "ontbreekt": "'–' zonder goaltijden."
+    },
+    {
+     "naam": "MVP",
+     "def": "Aanduiding in de opstelling.",
+     "noemer": "Matchen in seizoenen waarin MVP's ingevuld werden.",
+     "forfait": "–",
+     "ontbreekt": "'–' als het niet ingevuld werd."
+    },
+    {
+     "naam": "Reddingspercentage",
+     "def": "Reddingen ÷ (reddingen + tegengoals).",
+     "noemer": "Matchen met geregistreerde reddingen (sinds 2020-21, niet in U10).",
+     "forfait": "Uitgesloten.",
+     "ontbreekt": "'–'. Geen statistiek per 60 minuten: speelminuten zijn onbekend."
+    }
+   ]
+  },
+  {
+   "titel": "Straffen en powerplay",
+   "items": [
+    {
+     "naam": "Straffen",
+     "def": "Alle geregistreerde straffen. Met een ploegfilter: de straffen van de gekozen ploegen.",
+     "noemer": "Matchen met strafregistratie: matchverslag in een seizoen waarin straffen geregistreerd werden (vanaf 2013-14).",
+     "forfait": "Een forfait met matchverslag telt (er werd gespeeld).",
+     "ontbreekt": "Vóór 2013-14: 'niet geregistreerd', nooit 0."
+    },
+    {
+     "naam": "Straffen per periode",
+     "def": "Periode 1, 2, 3, verlenging en 'zonder tijdstip': samen altijd het totaal.",
+     "noemer": "–",
+     "forfait": "Zoals Straffen.",
+     "ontbreekt": "–"
+    },
+    {
+     "naam": "Strafminuten (PIM)",
+     "def": "2′ = 2, 2+2′ = 4, 5′ = 5, 10′ = 10, matchstraf (MP) = 24, MP1/MP2 = 25. Administratieve minuten, niet de werkelijke tijd in ondertal.",
+     "noemer": "Zoals Straffen.",
+     "forfait": "Zoals Straffen.",
+     "ontbreekt": "Zoals Straffen."
+    },
+    {
+     "naam": "Bankstraf",
+     "def": "Straf waarbij de ploeg in ondertal speelt: 2′, 2+2′, 5′ en matchstraffen; niet de 10′ persoonlijke straf.",
+     "noemer": "–",
+     "forfait": "–",
+     "ontbreekt": "–"
+    },
+    {
+     "naam": "PP-goals per straf",
+     "def": "Powerplaygoals ÷ bankstraffen van de tegenstander. Geen percentage geslaagde powerplays: de bron zegt niet wanneer een straf eindigt. Een 2+2′ telt als één straf.",
+     "noemer": "Bankstraffen in matchen met strafregistratie.",
+     "forfait": "Zoals Straffen.",
+     "ontbreekt": "'–' zonder bankstraffen."
+    },
+    {
+     "naam": "Per soort fout (strafcode)",
+     "def": "Aantal per code met de officiële IFF-naam die gold op de matchdatum. 'Per 10 M' = per 10 matchen met strafregistratie van de ploeg. 'Relatief' = (aandeel van de code in de eigen straffen) ÷ (aandeel van de code in alle straffen).",
+     "noemer": "Zoals Straffen.",
+     "forfait": "Zoals Straffen.",
+     "ontbreekt": "Code 'N/A' = geen strafcode opgegeven."
+    },
+    {
+     "naam": "Strafcategorieën en per 100 matchen",
+     "def": "Vergelijkbare categorieën over de spelregeledities heen, op basis van het soort straf op het wedstrijdblad: kleine bankstraf (B2), grote bankstraf (B5, sinds 2022 B2+2), persoonlijke straf (P10), matchstraf 1 / technische matchstraf (MP1; MP met code 301) en matchstraf 2-3 / matchstraf (MP2, MP3; MP met een andere code). MP1 van vóór 2022 bij de technische matchstraf zetten is een benadering. Per 100 matchen = straffen ÷ matchen met strafregistratie × 100, per seizoen.",
+     "noemer": "Matchen met strafregistratie in dat seizoen (zelfde basis als 'Straffen').",
+     "forfait": "Een forfait met matchverslag telt mee.",
+     "ontbreekt": "Seizoenen zonder strafregistratie (vóór 2013-14) staan niet in de tabel; onder 20 matchen staat de waarde cursief."
+    }
+   ]
+  },
+  {
+   "titel": "Scheidsrechters",
+   "items": [
+    {
+     "naam": "Gefloten matchen",
+     "def": "Matchen waarin de federatie de scheidsrechter vermeldt (vanaf 2013-14, niet bij elke match).",
+     "noemer": "–",
+     "forfait": "Forfaits zonder verslag tellen niet; met verslag wel.",
+     "ontbreekt": "Matchen die nog niet opgehaald werden, worden gemeld."
+    },
+    {
+     "naam": "Straffen per match",
+     "def": "Straffen van beide ploegen in de gefloten matchen. Een straf wordt niet aan één van beide scheidsrechters toegeschreven.",
+     "noemer": "Gefloten matchen met strafregistratie.",
+     "forfait": "Zoals hierboven.",
+     "ontbreekt": "'–' zonder strafregistratie."
+    },
+    {
+     "naam": "Verwacht en t.o.v. reeks",
+     "def": "Verwacht = som over de gefloten matchen van het gemiddelde aantal straffen per match in hetzelfde seizoen én dezelfde reeks (gewogen naar waar de scheidsrechter floot; de eigen matchen zitten in dat gemiddelde). T.o.v. reeks = (werkelijk − verwacht) ÷ verwacht; daarnaast het absolute verschil per match. Een duo krijgt dezelfde berekening over de matchen die beide samen floten. De CSV-export bevat deze cijfers per scheidsrechter of duo; één match telt één keer per rij.",
+     "noemer": "Gefloten matchen met strafregistratie.",
+     "forfait": "Zoals hierboven.",
+     "ontbreekt": "Onder 20 matchen met strafregistratie: waarschuwing kleine steekproef."
+    }
+   ]
+  },
+  {
+   "titel": "Historiek en dekking",
+   "items": [
+    {
+     "naam": "Trends per seizoen",
+     "def": "Elk punt is één seizoen; ontbrekende seizoenen worden niet verbonden. Het lopende seizoen is gemarkeerd en is voor totalen (clubs, spelers, forfaits) niet vergelijkbaar met volledige seizoenen.",
+     "noemer": "Zoals de maatstaf.",
+     "forfait": "Zoals de maatstaf.",
+     "ontbreekt": "Geen punt."
+    },
+    {
+     "naam": "Datadekking",
+     "def": "Aantal matchen met verslag, opstelling, tijden, keeperreddingen, scheidsrechters, scheidsrechtersclub.",
+     "noemer": "Gespeelde matchen zonder forfait.",
+     "forfait": "Apart vermeld.",
+     "ontbreekt": "–"
+    }
+   ]
+  },
+  {
+   "titel": "Bekende afwijkingen van de federatie",
+   "items": [
+    {
+     "naam": "U19 2019-20",
+     "def": "Afgebroken seizoen (COVID). De federatie gebruikt bij een gelijke stand het doelsaldo vóór het onderlinge resultaat; deze site het onderlinge resultaat (Les Panthers de Hannut vóór Les Renards de La Hulpe).",
+     "noemer": "–",
+     "forfait": "–",
+     "ontbreekt": "–"
+    },
+    {
+     "naam": "U13 Bottom 2019-20",
+     "def": "Afgebroken seizoen (COVID), ongelijk aantal matchen. De federatie plaatst Juventus (6 pnt in 3 M) vóór Aalst (6 pnt in 4 M), wellicht op punten per match; deze site volgt de gewone regel.",
+     "noemer": "–",
+     "forfait": "–",
+     "ontbreekt": "–"
+    },
+    {
+     "naam": "U16 West 2020-21",
+     "def": "Afgebroken seizoen (4 van de 9 matchen). De federatie gebruikt het doelsaldo; deze site het onderlinge resultaat, omdat er geen matchen meer gepland zijn.",
+     "noemer": "–",
+     "forfait": "–",
+     "ontbreekt": "–"
+    },
+    {
+     "naam": "U16 Bottom 2023-24",
+     "def": "Onverklaard: volledige fase, maar de federatie gebruikt het doelsaldo vóór het onderlinge resultaat (Fireballs Tielt Meteors vóór Les Panthers de Hannut). Gemeld als vraag.",
+     "noemer": "–",
+     "forfait": "–",
+     "ontbreekt": "–"
+    }
+   ]
+  }
+ ]
+}

@@ -213,7 +213,7 @@ def update(folder, full=False, today=None, rebuild=()):
             return (bff.get("public_mt_match_get.php", {"id": r[0], "command": "event"}) or [],
                     bff.get("public_mt_match_get.php", {"id": r[0], "command": "player"}) or [],
                     fetch_ref(r))
-        with ThreadPoolExecutor(max_workers=3) as pool:
+        with ThreadPoolExecutor(max_workers=1) as pool:
             for r, (raw_ev, raw_lu, raw_rf) in zip(todo, pool.map(fetch, todo)):
                 new_ev, legacy = convert_events(r[0], raw_ev, codes, put_player)
                 ev += new_ev
@@ -234,9 +234,10 @@ def update(folder, full=False, today=None, rebuild=()):
     # ---------- referees of older matches: filled in step by step (BFF_REF_BATCH per run, most recent first)
     # so that an existing publication gets them through the normal updates, without a full rebuild
     try:
-        batch = max(0, min(10000, int(os.environ.get("BFF_REF_BATCH", "4000").strip() or 4000)))
+        # small daily budget; a larger historical backfill is started by hand (workflow input), at most 4000
+        batch = max(0, min(4000, int(os.environ.get("BFF_REF_BATCH", "300").strip() or 300)))
     except ValueError:
-        batch = 4000
+        batch = 300
     n_ref = 0
     # clean-up of data published before v1.7.1: the API's placeholder "id -1, N/A" (no second referee) was
     # stored as a referee and shown as "Scheidsrechter -1"; removed referees are left out, not pseudonymised
@@ -260,7 +261,7 @@ def update(folder, full=False, today=None, rebuild=()):
         todo = [r for r in reversed(matches) if r[10] and r[1] in have and r[0] not in have[r[1]][1]
                 and seasons.get(r[1], {}).get("y", 9999) >= FIRST_REF_YEAR][:batch]
         touched = set()
-        with ThreadPoolExecutor(max_workers=3) as pool:
+        with ThreadPoolExecutor(max_workers=1) as pool:
             for r, raw in zip(todo, pool.map(fetch_ref, todo)):
                 have[r[1]][0].setdefault("rf", []).append(put_referees(r[0], raw))
                 touched.add(r[1]); n_ref += 1
@@ -274,6 +275,10 @@ def update(folder, full=False, today=None, rebuild=()):
                    and seasons.get(r[1], {}).get("y", 9999) >= FIRST_REF_YEAR) - n_ref
         if n_ref or left:
             print(f"scheidsrechters: {n_ref} oudere matchen aangevuld, nog {left} te gaan", flush=True)
+        if n_ref:  # shown on the site: when the historical backfill last ran and how much is left
+            meta["aanvulling"] = {"datum": str(today), "opgehaald": n_ref, "resterend": max(0, left)}
+        elif "aanvulling" in meta:
+            meta["aanvulling"]["resterend"] = max(0, left)
 
     used = sorted({r[1] for r in matches}, key=lambda s: seasons.get(s, {}).get("y", 0))
     old = {s["id"]: s for s in meta["seasons"]}
@@ -286,6 +291,7 @@ def update(folder, full=False, today=None, rebuild=()):
     dump(folder, "players.json", players)
     print(f"bijgewerkt: {len(upd)} seizoen(en), {len(new_rows)} matchen, {n_fetch} matchverslagen; "
           f"API-verzoeken {bff.stats['requests']}", flush=True)
+    print(bff.report(), flush=True)
     return {"seasons": sorted(upd), "matches": len(new_rows), "reports": n_fetch}
 
 

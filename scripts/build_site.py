@@ -59,6 +59,7 @@ MIGRATIONS = {
 
 # The only files that may be published
 SITE_FILES = {"index.html", "app.js", "privacy.html", "privacy.js", "werkpunten.html", "werkpunten.js", "robots.txt",
+              "methodologie.html", "methodologie.js", "methodologie.json",
               "regels.json", "versies.json"}
 DATA_FILE = re.compile(r"^(meta|matches|players|site|manifest|werkpunten|s\d{1,4})\.json$")
 
@@ -248,11 +249,16 @@ def main():
     meta["built"] = built
     with open(os.path.join(data, "meta.json"), "w", encoding="utf-8") as f:
         json.dump(meta, f, ensure_ascii=False, separators=(",", ":"))
-    site = {"built": built, "beheerder": cfg.get("beheerder", ""), "contact": cfg.get("contact", ""),
+    site = {"built": built, "schema": SCHEMA, "aanvulling": meta.get("aanvulling"), "beheerder": cfg.get("beheerder", ""), "contact": cfg.get("contact", ""),
             "rechtsgrond": cfg.get("rechtsgrond", ""), "jeugdspelers": cfg.get("jeugdspelers", "initialen"),
             "toestemming_tekst": permission_text(cfg), "repo": os.environ.get("GITHUB_REPOSITORY", "")}
     with open(os.path.join(data, "site.json"), "w", encoding="utf-8") as f:
         json.dump(site, f, ensure_ascii=False)
+    # production settings the privacy statement relies on (removal requests need a contact): warn, never invent
+    missing = [k for k in ("beheerder", "contact") if not str(cfg.get(k, "")).strip()]
+    if missing:
+        print(f"::warning::config/instellingen.json: {', '.join(missing)} niet ingevuld. De privacyverklaring "
+              "toont 'nog in te vullen' en verwijderingsverzoeken hebben geen contactadres.")
     werkpunten.build(a.config, data)
     for n in os.listdir(data):  # nothing but the expected data files is published
         if not DATA_FILE.match(n):

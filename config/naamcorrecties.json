@@ -1,0 +1,7 @@
+{
+ "_uitleg": "Bevestigde correcties van namen die in de bron beschadigd zijn (bv. een '?' in plaats van een letter met accent). Enkel toevoegen als de juiste schrijfwijze zeker is (bv. bevestigd door de speler of de club); nooit gokken. Sleutel = federatie-id van de speler, waarde = 'Achternaam Voornaam'. Geldt niet voor spelers die met initialen getoond worden.",
+ "correcties": {},
+ "te_controleren": {
+  "1002375": "Dz?rve Rolands (wellicht 'Dzērve', niet bevestigd)"
+ }
+}

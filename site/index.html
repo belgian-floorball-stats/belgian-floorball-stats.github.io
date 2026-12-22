@@ -21,7 +21,7 @@ a{color:var(--brand2)}button,input,select{font:inherit;color:inherit}
 details.cov>summary{cursor:pointer;list-style:revert}details.cov[open]>summary{margin-bottom:4px}
 .spark{width:100%;height:auto;display:block}.spark text{font-size:11px;fill:var(--mute)}
 .lc{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:14px}.lc h4{margin:0 0 2px;font-size:14px}
-.rec{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:10px}.rec div{border:1px solid var(--line);border-radius:10px;padding:8px 10px}.rec b{display:block;font-size:20px}
+.rec *{overflow-wrap:anywhere}.rec{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:10px}.rec div{border:1px solid var(--line);border-radius:10px;padding:8px 10px}.rec b{display:block;font-size:20px}
 .nuance{border-left:4px solid var(--gold);padding:8px 12px;background:var(--panel);border-radius:6px;margin:0 0 14px;font-size:14px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 @media(max-width:600px){table{font-size:13px}body:not(.compact) .stack thead{display:none}body:not(.compact) .stack tr{display:grid;padding-block:10px}body:not(.compact) .stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}body:not(.compact) .stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}body:not(.compact) .stack td:empty{display:none}}
@@ -68,6 +68,7 @@ nav.tabs a:focus-visible,.ddb:focus-visible,button:focus-visible{outline:3px sol
 <header>
   <div class="top">
     <div><h1>Belgian Floorball <span>Stats</span></h1><div class="sub">Onafhankelijk, niet-officieel statistiekenplatform · databron: Floorball Belgium</div></div>
+    <div class="gs" role="search"><input type="search" id="gq" role="combobox" aria-autocomplete="list" placeholder="Zoek speler, scheidsrechter, ploeg of club…" aria-label="Zoeken in de hele site" autocomplete="off" aria-controls="gres" aria-expanded="false"><div id="gres" class="gres" role="listbox" aria-label="Zoekresultaten"></div></div>
     <div class="stamp" id="stamp">Data laden…</div>
   </div>
   <button class="ftoggle" id="ftoggle" type="button" aria-expanded="false" aria-controls="filters">Filters</button>
@@ -86,7 +87,7 @@ nav.tabs a:focus-visible,.ddb:focus-visible,button:focus-visible{outline:3px sol
     <a href="#overzicht">Overzicht</a><a href="#klassement">Klassement</a><a href="#matchen">Matchen</a><a href="#ploegen">Ploegen</a><a href="#clubs">Clubs</a><a href="#spelers">Spelers</a><a href="#keepers">Keepers</a><a href="#straffen">Straffen</a><a href="#arbitrage">Arbitrage</a><a href="#scheidsrechters">Scheidsrechters</a><a href="#speler">Spelersprofiel</a><a href="#historiek">Historiek</a>
   </nav>
 </header>
-<div class="chips"><span id="chips"></span><span class="cbtn"><button id="fcompact" class="only-m" type="button" title="Toon of verberg de minder belangrijke kolommen in tabellen">Alle kolommen</button><button id="freset" type="button">Wis filters</button><button id="fshare" type="button" title="Kopieert een link met deze filters en dit tabblad">Kopieer link</button></span></div>
+<div class="chips"><span id="chips"></span><span class="cbtn"><button id="fcompact" class="only-m" type="button" title="Toon of verberg de minder belangrijke kolommen in tabellen">Alle kolommen</button><button id="freset" type="button" title="Terug naar de standaardselectie: het huidige seizoen, alle niveaus, reeksen, ploegen en fases">Wis filters</button><button id="fshare" type="button" title="Kopieert een link met deze filters en dit tabblad">Kopieer link</button></span></div>
 
 <style>
 main{max-width:1240px;margin:0 auto;padding:16px max(4vw,16px) 48px}
@@ -94,6 +95,9 @@ main{max-width:1240px;margin:0 auto;padding:16px max(4vw,16px) 48px}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:12px;overflow:hidden;margin-bottom:20px}
 .kpi{background:var(--panel);padding:14px 16px}
 .kpi .num{font-size:38px;line-height:1}
+.hm{border-collapse:separate;border-spacing:2px;font-size:12px}.hm th,.hm td{padding:4px 6px;text-align:right;white-space:nowrap;border-radius:3px}.hm th.l{text-align:left;white-space:normal;min-width:170px;max-width:220px;position:sticky;left:0;z-index:1;background:var(--panel)}.hm th small{display:block;font-weight:400;color:var(--mute);font-size:10px}.hm td.sm{font-style:italic}.hm .edb{box-shadow:inset 2px 0 0 var(--mute)}.hm td.hi{font-weight:600}
+svg.multi text.mk{font-size:10px;fill:var(--mute)}
+a.kpi.go{color:inherit;text-decoration:none;display:block}a.kpi.go:hover{background:var(--soft,var(--line))}a.kpi.go .l::after{content:' →';color:var(--mute)}
 .kpi .l{font-size:13px;color:var(--mute);margin-top:4px}
 .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:20px;align-items:start}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:20px}
@@ -148,6 +152,17 @@ tr.click{cursor:pointer}tr.click:hover td{background:var(--bg)}
 :root{--c1:light-dark(#257de0,#338ced);--c2:light-dark(#f47230,#e76624);--c3:light-dark(#00b894,#00a888);--c4:light-dark(#f2a600,#d28e05);--c5:light-dark(#ee7fac,#e24d8b)}
 svg.multi{max-height:300px}svg.multi text.lbl{fill:var(--ink);font-weight:600}
 .legend{display:flex;flex-wrap:wrap;gap:12px;margin:4px 0 0;font-size:13px}.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.disclaimer{border:1px solid light-dark(#d4a017,#8a6d1a);background:light-dark(#fff8e1,#2a2410);border-radius:10px;padding:10px 14px;margin:0 0 14px;font-size:14px;line-height:1.45}
+.disclaimer p{margin:0 0 6px}.disclaimer ul{margin:0;padding-left:20px}.disclaimer li{margin:3px 0}
+@media(max-width:600px){.disclaimer{font-size:13px;padding:8px 12px}}
+.grid2>.full{grid-column:1/-1}.card h4{margin:6px 0 4px;font-size:14px}
+.gs{position:relative;flex:1 1 260px;max-width:420px}.gs input{width:100%;box-sizing:border-box;border-radius:8px;border:1px solid #ffffff55;background:#ffffff18;color:#fff;padding:8px 10px;font:inherit}.gs input::placeholder{color:#cfe3ee}
+.gres{position:absolute;z-index:30;left:0;right:0;top:calc(100% + 4px);background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px #0004;max-height:70vh;overflow:auto;display:none}
+.gres.open{display:block}.gres .g{font-size:12px;color:var(--mute);padding:6px 12px 2px;text-transform:uppercase;letter-spacing:.03em}
+.gres button{display:block;width:100%;text-align:left;background:none;border:0;color:inherit;font:inherit;padding:8px 12px;cursor:pointer;min-height:40px}.gres button small{color:var(--mute);margin-left:6px}
+.gres button:hover,.gres button[aria-selected=true]{background:color-mix(in srgb,var(--brand2) 18%,transparent)}
+@media(max-width:600px){.gs{flex-basis:100%;max-width:none;order:3}}
+.mtip{min-height:1.4em;margin:2px 0 0;font-size:14px;font-weight:600}svg.mchart text{font-size:11px;fill:var(--mute)}
 .podium{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:4px 0 6px}
 .podium>div{border:1px solid var(--line);border-radius:8px;padding:8px 10px;display:flex;flex-direction:column;gap:2px}
 .podium b{font-size:16px;overflow-wrap:anywhere}
@@ -182,7 +197,7 @@ select#clubsel{max-width:100%}
   .dlg h2 .num{font-size:30px!important}
   details.cov>summary{min-height:32px}
   .scroll:not(.tall) table:not(.stack){font-size:12px}
-  .rec{grid-template-columns:1fr 1fr}.rec b{font-size:17px}
+  .rec{grid-template-columns:1fr 1fr}.rec>div{min-width:0}.rec b{font-size:17px}
   .card{padding:14px 12px}
   .lc{grid-template-columns:1fr}
 }
@@ -199,7 +214,7 @@ input[type=checkbox]{width:20px;height:20px;vertical-align:middle}
 <div class="dlg" id="dlg" role="dialog" aria-modal="true" aria-labelledby="dlg-t"><div class="box"><button class="x" id="dlg-x" aria-label="Sluiten">×</button><div id="dlg-c"></div></div></div>
 
 <footer style="max-width:1240px;margin:0 auto;padding:0 max(4vw,16px) 32px" class="muted">
-<p><b>Belgian Floorball Stats is een onafhankelijk, niet-officieel statistiekenplatform.</b> Het is geen website van Floorball Belgium (Belgian Floorball Federation) of van een club. Databron: de publieke wedstrijdgegevens op <a href="https://www.floorballbelgium.be" rel="noopener">floorballbelgium.be</a>; bij verschillen geldt altijd de federatie.</p><p>Klassementen: 2-1-0, forfaits als 0-5 zoals het officiële klassement. Oudere seizoenen hebben minder detail. <span id="permission"></span></p><p><a href="privacy.html">Privacyverklaring en verwijderingsverzoeken</a> · <a href="werkpunten.html">Werkpunten, vragen en versies</a> <span id="version"></span></p>
+<p><b>Belgian Floorball Stats is een onafhankelijk, niet-officieel statistiekenplatform.</b> Het is geen website van Floorball Belgium (Belgian Floorball Federation) of van een club. Databron: de publieke wedstrijdgegevens op <a href="https://www.floorballbelgium.be" rel="noopener">floorballbelgium.be</a>; bij verschillen geldt altijd de federatie. <b>Geen garantie op juistheid, volledigheid of actualiteit; aan de cijfers kunnen geen rechten worden ontleend.</b></p><p>Klassementen: 2-1-0, forfaits als 0-5 zoals het officiële klassement. Oudere seizoenen hebben minder detail. <span id="permission"></span></p><p><a href="privacy.html">Privacyverklaring, disclaimer en verwijderingsverzoeken</a> · <a href="methodologie.html">Methodologie</a> · <a href="werkpunten.html">Werkpunten, vragen en versies</a> <span id="version"></span></p>
 </footer>
 
 <script src="app.js"></script>

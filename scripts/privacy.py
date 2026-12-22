@@ -120,6 +120,19 @@ def apply(folder, cfg_dir):
     for i in range(len(hidden)):
         players[str(-(i + 1))] = [HIDDEN_NAME, HIDDEN_NAME]
 
+    # --- 1b. confirmed name corrections (config/naamcorrecties.json): only for full names, never invented
+    corr = (_load(os.path.join(cfg_dir, "naamcorrecties.json"), {}) or {}).get("correcties", {})
+    for k, name in corr.items():
+        v = players.get(str(k))
+        if v and isinstance(name, str) and name.strip() and v[0] != (v[1] if len(v) > 1 else v[0]):
+            players[str(k)] = [name.strip(), v[1] if len(v) > 1 else v[0]]
+    # numbers already given to people who share the same initials (kept between runs)
+    prev_no = {}
+    for k, v in players.items():
+        mt = re.match(r"^(.*) \((\d+)\)$", str(v[0]))
+        if mt and len(v) > 1 and mt.group(1) == v[1]:
+            prev_no[k] = int(mt.group(2))
+
     # --- 2. possibly minor players by initials only (pseudonymisation, not anonymisation)
     youth = 0
     minors = possibly_minor_players(meta, matches, loaded)
@@ -135,9 +148,35 @@ def apply(folder, cfg_dir):
     # --- 3. minimisation
     for k, v in list(players.items()):
         players[k] = [v[0], v[1] if len(v) > 1 else v[0]]
+
+    # --- 4. people shown by the same initials get a number, "S. V. (2)", so they can be told apart. The number
+    # stays the same between runs; it is not the federation id and says nothing about the person
+    groups = {}
+    for k, v in players.items():
+        if int(k) > 0 and v[0].split(" (")[0] == v[1] and re.match(r"^(\S\. ?)+$", v[1].replace("-", "")):
+            groups.setdefault(v[1], []).append(k)
+    numbered = 0
+    for ini, ks in groups.items():
+        if len(ks) < 2:
+            players[ks[0]] = [ini, ini]
+            continue
+        used, todo = set(), []
+        for k in sorted(ks, key=int):
+            n = prev_no.get(k)
+            if n and n not in used:
+                used.add(n); players[k] = [f"{ini} ({n})", ini]
+            else:
+                todo.append(k)
+        nxt = 1
+        for k in todo:
+            while nxt in used:
+                nxt += 1
+            used.add(nxt); players[k] = [f"{ini} ({nxt})", ini]
+        numbered += len(ks)
     _dump(os.path.join(folder, "players.json"), players)
     print(f"privacy: {len(hidden)} verborgen speler(s), {remapped} verwijzingen vervangen, "
-          f"{len(minors)} mogelijk minderjarige speler(s) met initialen ({youth} nieuw)", flush=True)
+          f"{len(minors)} mogelijk minderjarige speler(s) met initialen ({youth} nieuw), "
+          f"{numbered} met een volgnummer bij gelijke initialen", flush=True)
     return {"hidden": len(hidden), "minors": len(minors)}
 
 

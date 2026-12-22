@@ -12,7 +12,7 @@ permissions: {}
 jobs:
   test:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 20
     permissions:
       contents: read
     steps:
@@ -25,3 +25,9 @@ jobs:
         run: |
           for f in site/*.js; do node --check "$f"; done
           for f in config/*.json site/*.json; do python3 -c "import json,sys; json.load(open(sys.argv[1]))" "$f"; done
+      - name: Browsertests (alle tabbladen, XSS, consistentie)
+        run: |
+          python3 -m venv /tmp/pw   # eigen omgeving: de systeem-Python van de runner laat geen pip install toe
+          /tmp/pw/bin/pip install --quiet --disable-pip-version-check "playwright==1.63.0"
+          /tmp/pw/bin/python -m playwright install --with-deps chromium > /dev/null
+          /tmp/pw/bin/python tests/browser_test.py

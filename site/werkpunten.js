@@ -54,9 +54,20 @@
     if (done.length) { const Dn = document.getElementById('done'); Dn.replaceChildren(); done.forEach(p => Dn.append(item(p))); }
 
     const V = document.getElementById('versions'); V.replaceChildren();
+    { // version information: site version, data schema, last update and historical backfill
+      const top = ((vs && vs.versies) || [])[0], A = si && si.aanvulling, fmt = d => d ? new Date(d).toLocaleString('nl-BE', { timeZone: 'Europe/Brussels' }) : '–';
+      const box = el('ul', 'muted');
+      box.append(el('li', null, 'Websiteversie: ' + (top ? top.versie : '–')), el('li', null, 'Schemaversie van de data: ' + (si && si.schema != null ? si.schema : '–')),
+        el('li', null, 'Laatste data-update en publicatie: ' + fmt(si && si.built)),
+        el('li', null, 'Laatste historische aanvulling (scheidsrechters): ' + (A && A.datum ? `${dmy(A.datum)}, ${A.opgehaald} matchen; nog ${A.resterend} te gaan` : 'nog niet uitgevoerd of geen gegevens')));
+      V.append(box);
+    }
     for (const v of (vs && vs.versies) || []) {
       V.append(el('h3', null, `Versie ${v.versie}${v.datum ? ' · ' + dmy(v.datum) : ''}`));
-      const ul = el('ul'); for (const w of v.wijzigingen || []) ul.append(el('li', null, w)); V.append(ul);
+      // "Soort – tekst": a label per kind of change (Nieuw, Bugfix, Statistische correctie, Technisch, Privacy, …)
+      const ul = el('ul'); for (const w of v.wijzigingen || []) { const mt = /^([A-Z][^–]{1,30}) – (.*)$/s.exec(w); const li = el('li'); if (mt) { li.append(el('span', 'tg', mt[1]), ' ' + mt[2]); } else li.textContent = w; ul.append(li); } V.append(ul);
+      if ((v.tests || []).length) { V.append(el('p', 'muted', 'Getest:')); const t = el('ul'); v.tests.forEach(x => t.append(el('li', 'muted', x))); V.append(t); }
+      if ((v.beperkingen || []).length) { V.append(el('p', 'muted', 'Bekende beperkingen:')); const t = el('ul'); v.beperkingen.forEach(x => t.append(el('li', 'muted', x))); V.append(t); }
       if ((v.issues || []).length) V.append(el('p', 'muted', 'Werkpunten: ' + v.issues.map(n => '#' + n).join(', ')));
     }
   });

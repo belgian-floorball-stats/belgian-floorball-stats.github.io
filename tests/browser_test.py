@@ -1,0 +1,158 @@
+"""Browser tests of the published site, run in CI before publication (and locally: python3 tests/browser_test.py).
+
+The site is built with the fake API of test_pipeline (no network), names are replaced by XSS payloads, and a
+headless Chromium checks: every tab draws without errors (desktop and phone, with the real Content Security
+Policy), nothing injected runs, the same penalty figures on Overzicht, Straffen and Arbitrage, "not registered"
+instead of 0 for a season without penalty registration, and the sub-pages (methodology, versions, privacy).
+Needs: pip install playwright && python -m playwright install --with-deps chromium
+"""
+import functools
+import http.server
+import json
+import os
+import re
+import sys
+import threading
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import test_pipeline as tp  # noqa: E402
+from playwright.sync_api import sync_playwright  # noqa: E402
+
+PAYLOADS = ['<img src=x onerror="window.__x=1">', '"><svg onload="window.__x=2">', "</script><script>window.__x=3</script>",
+            "javascript:window.__x=4", "=HYPERLINK(\"http://x\")"]
+TABS = ["overzicht", "klassement", "matchen", "ploegen", "clubs", "spelers", "keepers", "straffen", "arbitrage",
+        "scheidsrechters", "speler", "historiek"]
+results = []
+
+
+def check(name, ok, info=""):
+    results.append(bool(ok))
+    print(("PASS " if ok else "FAIL ") + name, info if not ok else "", flush=True)
+
+
+def build_site():
+    t = tp.PipelineTest("test_published_files_allowlist")
+    t.setUp()
+    prev = t.published()
+    out = os.path.join(t.tmp, "_site")
+    argv = sys.argv
+    try:
+        sys.argv = ["build_site.py", "--prev-dir", prev, "--out", out, "--config", t.cfg]
+        tp.quiet(tp.build_site.main)
+    finally:
+        sys.argv = argv
+    # hostile names: every team and every player gets a payload
+    d = os.path.join(out, "data")
+    meta, pl = tp.read(d, "meta.json"), tp.read(d, "players.json")
+    for i, k in enumerate(meta["teams"]):
+        meta["teams"][k][0] = PAYLOADS[i % len(PAYLOADS)] + " ploeg" + k
+    for i, k in enumerate(pl):
+        if int(k) > 0:
+            pl[k][0] = PAYLOADS[(i + 2) % len(PAYLOADS)] + " speler" + k
+    for name, obj in (("meta.json", meta), ("players.json", pl)):
+        with open(os.path.join(d, name), "w", encoding="utf-8") as f:
+            json.dump(obj, f, ensure_ascii=False)
+    return t, out
+
+
+def serve(folder):
+    class Quiet(http.server.SimpleHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+    h = functools.partial(Quiet, directory=folder)
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), h)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return srv, f"http://127.0.0.1:{srv.server_port}/"
+
+
+def drawn(pg):
+    pg.wait_for_selector("#main > :not(.load)", timeout=60000)
+    pg.wait_for_timeout(400)
+
+
+def main():
+    t, out = build_site()
+    srv, url = serve(out)
+    try:
+        with sync_playwright() as p:
+            b = p.chromium.launch(args=["--no-sandbox"])
+            # 1. every tab, desktop and phone, real CSP: no errors, no CSP violations, nothing injected
+            for vw, vh in ((1280, 900), (390, 844)):
+                pg = b.new_page(viewport={"width": vw, "height": vh})
+                errs, csp, dialogs = [], [], []
+                pg.on("pageerror", lambda e: errs.append(str(e)))
+                pg.on("console", lambda m: csp.append(m.text) if "Content Security Policy" in m.text else None)
+                pg.on("dialog", lambda d: (dialogs.append(d.message), d.dismiss()))
+                pg.goto(url + "index.html#overzicht?s=1%2C2")
+                drawn(pg)
+                for tab in TABS:
+                    pg.goto(url + f"index.html#{tab}?s=1%2C2")
+                    pg.reload()
+                    drawn(pg)
+                    for sel in ("#main .mrow", "#main tr.click"):  # open a match or profile: the dialog must be clean too
+                        try:
+                            pg.locator(sel).first.click(timeout=2000)
+                            pg.wait_for_timeout(300)
+                            bad = pg.query_selector_all("#dlg-c img, #dlg-c [onerror], #dlg-c [onload], #dlg-c script")
+                            if bad:
+                                check(f"{vw}px {tab}: dialoog zonder geïnjecteerde elementen", False, len(bad))
+                            pg.keyboard.press("Escape")
+                        except Exception:  # nothing to click on this tab, or the click redrew the view
+                            pass
+                    bad = pg.query_selector_all("#main img, #main script, #main iframe, #main [onerror], #main [onload], #dlg-c img, #dlg-c [onerror], a[href^='javascript']")
+                    check(f"{vw}px {tab}: geen geïnjecteerde elementen", not bad, len(bad))
+                ov = pg.evaluate("document.documentElement.scrollWidth - innerWidth")
+                check(f"{vw}px: geen JS-fouten", not errs, errs[:3])
+                check(f"{vw}px: geen CSP-meldingen", not csp, csp[:2])
+                check(f"{vw}px: geen dialogen of uitgevoerde payload", not dialogs and not pg.evaluate("window.__x"), dialogs)
+                if vw < 500:
+                    check("gsm: geen horizontaal scrollen van de pagina", ov <= 0, ov)
+                pg.close()
+            # 2. the same figures on every tab, missing is not zero (hooks: needs CSP bypass for evaluate)
+            ctx = b.new_context(viewport={"width": 1280, "height": 900}, bypass_csp=True)
+            pg = ctx.new_page()
+
+            def text(h):
+                pg.goto(url + "index.html#" + h)
+                pg.reload()
+                drawn(pg)
+                return pg.inner_text("#main")
+            ov = re.search(r"([\d.]+)\nstraffen · [\d,]+ per match \(([\d.]+) matchen", text("overzicht?s=2"))
+            st = re.search(r"([\d.]+)\nstraffen in ([\d.]+) matchen", text("straffen?s=2"))
+            ar = re.search(r"straffen per match \(([\d.]+) matchen", text("arbitrage?s=2"))
+            check("zelfde straffen en matchen in Overzicht, Straffen, Arbitrage", ov and st and ar and ov.groups() == st.groups()
+                  and ar.group(1) == st.group(2), (ov and ov.groups(), st and st.groups(), ar and ar.group(1)))
+            check("2011-12: straffen niet geregistreerd (geen 0)", "niet geregistreerd" in text("straffen?s=1"))
+            text("spelers?s=1")
+            col = pg.evaluate("(() => { const h = [...document.querySelectorAll('#main table thead th')].map(x => x.innerText.trim()); const i = h.indexOf('PIM'); return [...document.querySelectorAll('#main table tbody tr')].map(r => r.children[i].innerText.trim()); })()")
+            check("2011-12 spelers: PIM als – (niet geregistreerd)", col and all(v == "–" for v in col), col)
+            check("CSV: formule geneutraliseerd", pg.evaluate("__fb.csvSafe('=1+1')") == "'=1+1")
+            text("straffen?s=2")
+            pe = pg.evaluate("(() => { const ms = __fb.filtered(), S = __fb.penEvo(ms), PT = __fb.penTotals(ms); let n = 0, m = 0, cat = 0; for (const o of S.values()) { n += o.n; m += o.m; for (const v of o.cat.values()) cat += v; } return [n, m, cat, PT.n, PT.matches]; })()")
+            check("strafcategorieën: zelfde totaal en basis als de andere tabbladen", pe[0] == pe[2] == pe[3] and pe[1] == pe[4], pe)
+            check("strafcategorieën: soorten van voor en na 2022", pg.evaluate("[__fb.penCat('B5'), __fb.penCat('B2+2'), __fb.penCat('MP1', '301'), __fb.penCat('MP', '301'), __fb.penCat('MP', '302'), __fb.penCat('MP2', '302')].join()") == "major,major,tmp,tmp,mp,mp")
+            rs = pg.evaluate("(() => { const R = __fb.refStats(__fb.filtered()).refs.filter(r => r.em); return [R.length, R.filter(r => Math.abs(r.diff - (r.pm - r.expm)) > 1e-9 || r.small !== (r.em < 20)).length]; })()")
+            check("scheidsrechters: verschil = straffen/M - verwacht/M, 'klein' onder 20", rs[0] > 0 and rs[1] == 0, rs)
+            # 3. sub-pages
+            pg.goto(url + "methodologie.html")
+            pg.wait_for_selector(".def")
+            check("methodologie: definities getoond", pg.locator(".def").count() > 20)
+            pg.goto(url + "werkpunten.html")
+            pg.wait_for_timeout(800)
+            check("versies: versie-informatie getoond", "Schemaversie" in pg.inner_text("body"))
+            pg.goto(url + "privacy.html")
+            pg.wait_for_timeout(800)
+            check("privacy: disclaimer en instellingen", "Geen garantie" in pg.inner_text("body") and "JavaScript nodig" not in pg.inner_text("body"))
+            b.close()
+    finally:
+        srv.shutdown()
+        srv.server_close()
+        t.doCleanups()
+        t.tearDown()
+    print(f"\n{sum(results)} / {len(results)} geslaagd")
+    sys.exit(0 if all(results) else 1)
+
+
+if __name__ == "__main__":
+    main()

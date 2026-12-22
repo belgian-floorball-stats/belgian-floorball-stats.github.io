@@ -87,7 +87,7 @@ def check(new, prev=None, cfg_dir=None):
         errors.append(f"privacy: {bad_shape} spelersrecords met onverwachte velden")
     if settings.get("jeugdspelers", "initialen") == "initialen":
         minors = possibly_minor_players(meta, matches, seasons.values())
-        named = sum(1 for p in minors if str(p) in players and players[str(p)][0] != players[str(p)][1])
+        named = sum(1 for p in minors if str(p) in players and players[str(p)][0].split(' (')[0] != players[str(p)][1])  # 'S. V. (2)' is still initials
         if named:
             errors.append(f"privacy: {named} mogelijk minderjarige speler(s) met volledige naam")
     # removed players must never come back: the removal list may only grow

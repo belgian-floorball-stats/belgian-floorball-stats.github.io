@@ -5,7 +5,7 @@
    "titel": "Architectuur voor meertaligheid (teksten centraal), Nederlands eerst; Frans en Engels later",
    "soort": "Idee",
    "labels": [
-    "v1.3.0",
+    "v2.0.0",
     "talen"
    ],
    "toelichting": ""
@@ -32,7 +32,7 @@
    "titel": "Franse en Engelse vertaling (Frans nalezen door iemand uit een Waalse club)",
    "soort": "Idee",
    "labels": [
-    "later",
+    "v2.0.0",
     "talen"
    ],
    "toelichting": ""
@@ -41,7 +41,7 @@
    "titel": "Elo-rating over seizoenen heen",
    "soort": "Idee",
    "labels": [
-    "later",
+    "v2.0.0",
     "historiek"
    ],
    "toelichting": ""
@@ -148,6 +148,60 @@
     "statistiek"
    ],
    "toelichting": ""
+  },
+  {
+   "titel": "Referentiedatasets met handmatig bevestigde uitkomsten",
+   "soort": "Input nodig",
+   "labels": [
+    "v1.7.3",
+    "tests"
+   ],
+   "toelichting": "**Klaar als:** zes kleine datasets (vroeg seizoen zonder straffen, modern seizoen, groepsfase, play-offs, meerdere competities, forfaits/ontbrekende verslagen) met verwachte cijfers die iemand met de federatiesite vergeleek; de tests gebruiken ze."
+  },
+  {
+   "titel": "Gegroepeerde navigatie (Competitie, Teams, Personen, Arbitrage) testen op gsm",
+   "soort": "Idee",
+   "labels": [
+    "later",
+    "gsm"
+   ],
+   "toelichting": "Getest in 1.8.0: de tabbladen blijven (een extra menulaag maakt elk tabblad een tik verder). Opnieuw bekijken als er tabbladen bijkomen.\n\n**Klaar als:** beslissing na test op echte gsm's door een paar clubleden."
+  },
+  {
+   "titel": "Performantie meten op een echte gsm (Lighthouse) en grote tabellen virtualiseren",
+   "soort": "Idee",
+   "labels": [
+    "later",
+    "performantie"
+   ],
+   "toelichting": "Toetsenbord en contrast zijn in 1.8.0 nagelopen (axe-core, WCAG 2 A/AA, licht en donker: geen fouten). Gemeten downloadgrootte eerste bezoek ±410 kB gzip.\n\n**Klaar als:** Lighthouse-score op een middenklasse-gsm genoteerd; tabellen met >500 rijen blijven vlot scrollen."
+  },
+  {
+   "titel": "Spelersprofiel: percentielen binnen reeks en seizoen, regulier vs. play-offs",
+   "soort": "Idee",
+   "labels": [
+    "v2.0.0",
+    "profielen"
+   ],
+   "toelichting": "**Klaar als:** percentiel naast absolute cijfers, enkel binnen dezelfde reeks en hetzelfde seizoen; kiesbare minimumsteekproef; vergelijking toont periode, reeks, matchen en datadekking."
+  },
+  {
+   "titel": "Keepers: schotvolume tegenover reddingspercentage",
+   "soort": "Idee",
+   "labels": [
+    "v2.0.0",
+    "profielen"
+   ],
+   "toelichting": "**Klaar als:** scatterplot met steekproefgrootte per keeper; keeperwissels en gedeelde shutouts correct behandeld."
+  },
+  {
+   "titel": "Ploegen vergelijken: comebacks, sterke/zwakke tegenstanders, consistentie",
+   "soort": "Idee",
+   "labels": [
+    "v2.0.0",
+    "statistiek"
+   ],
+   "toelichting": "**Klaar als:** vergelijking van twee of meer ploegen in dezelfde selectie; resultaten tegen de bovenste en onderste helft; weggegeven voorsprongen."
   }
  ]
 }

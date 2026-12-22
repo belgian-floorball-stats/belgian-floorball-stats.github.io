@@ -20,9 +20,9 @@ on:
         type: string
         default: ""
       scheidsrechters_aanvullen:
-        description: "Aantal oudere matchen waarvan de scheidsrechters opgehaald worden (standaard 4000 per run, ± 30 min; 10000 = alles in één keer, ± 70 min)"
+        description: "Aantal oudere matchen waarvan de scheidsrechters opgehaald worden (dagelijks 300; manueel max. 4000 per run, ± 70 min aan 1 verzoek/s)"
         type: string
-        default: "4000"
+        default: "300"
   push:
     branches: [main]
     paths: ["site/**", "scripts/**", "config/**", ".github/workflows/publish.yml"]
@@ -38,7 +38,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-24.04
-    timeout-minutes: ${{ inputs.volledige_opbouw && 330 || 120 }}
+    timeout-minutes: ${{ inputs.volledige_opbouw && 355 || 120 }}
     permissions:
       contents: read            # broncode uitchecken
       issues: read              # werkpunten (titels en status) voor werkpunten.html; enkel lezen
@@ -52,16 +52,23 @@ jobs:
           python3 -m unittest discover -s tests
           for f in site/*.js; do node --check "$f"; done
           for f in config/*.json site/*.json; do python3 -c "import json,sys; json.load(open(sys.argv[1]))" "$f"; done
+      # De site zelf in een browser (testdata, geen netwerk naar de federatie): alle tabbladen op desktop en
+      # gsm, XSS-namen, dezelfde cijfers op elk tabblad, "niet geregistreerd" i.p.v. 0, subpagina's.
+      - name: Browsertests
+        run: |
+          python3 -m venv /tmp/pw   # eigen omgeving: de systeem-Python van de runner laat geen pip install toe
+          /tmp/pw/bin/pip install --quiet --disable-pip-version-check "playwright==1.63.0"
+          /tmp/pw/bin/python -m playwright install --with-deps chromium > /dev/null
+          /tmp/pw/bin/python tests/browser_test.py
       - name: Gegevens ophalen, controleren en site opbouwen
         env:
           VERBORGEN_SPELERS: ${{ secrets.VERBORGEN_SPELERS }}   # secret: wordt nooit in de logs getoond
           GITHUB_TOKEN: ${{ github.token }}   # alleen-lezen (contents, issues); enkel gebruikt voor api.github.com
           FULL: ${{ inputs.volledige_opbouw && '--full' || '' }}
           SEIZOENEN: ${{ inputs.seizoenen }}
-          # volledige opbouw: trager (1,5 verzoeken/s) om de server van de federatie te sparen
-          BFF_MIN_INTERVAL: ${{ inputs.volledige_opbouw && '0.67' || '0.4' }}
+          BFF_MIN_INTERVAL: "1.0"  # at most 1 request per second, also for a full build
           # scheidsrechters van oudere matchen worden per run stapsgewijs aangevuld (meest recente eerst)
-          BFF_REF_BATCH: ${{ inputs.scheidsrechters_aanvullen || '4000' }}
+          BFF_REF_BATCH: ${{ inputs.scheidsrechters_aanvullen || '300' }}
         run: python3 scripts/build_site.py $FULL --seizoenen "$SEIZOENEN" --out _site
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:

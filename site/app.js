@@ -9,6 +9,9 @@ new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:no
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+// search folds case and accents: 'sebastien' finds 'Sébastien', 'Haesebrouck' finds 'Haësebrouck'
+const fold = x => String(x ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const fmtInt = x => (x == null || !isFinite(x)) ? '–' : Math.round(x).toLocaleString('nl-BE');  // 5.868
 const nl = (x, d = 1) => (x == null || !isFinite(x)) ? '–' : x.toFixed(d).replace('.', ',');
 const pct = (a, b, d = 0) => b ? nl(a / b * 100, d) + '%' : '–';
 const dstr = n => { const s = String(n); return s.length === 8 ? `${s.slice(6)}/${s.slice(4, 6)}/${s.slice(0, 4)}` : ''; };
@@ -21,13 +24,23 @@ const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('fbstat
                 set(k, v) { try { localStorage.setItem('fbstats.' + k, JSON.stringify(v)); } catch {} } };
 
 // ---------- state
-const D = { cov: new Map(), penSeason: new Set(), meta: null, matches: [], players: {}, seasonData: {}, ev: new Map(), lu: new Map(), rf: new Map(), loaded: new Set() };
+const D = { cov: new Map(), penSeason: new Set(), codeSeason: new Set(), mvpSeason: new Set(), meta: null, matches: [], players: {}, seasonData: {}, ev: new Map(), lu: new Map(), rf: new Map(), loaded: new Set() };
 const F = { seasons: new Set(), niveau: new Set(), series: new Set(), teams: new Set(), fases: new Set(), from: 0, to: 0, ffField: false, rel: false };
 let refId = null;  // referee profile
+let duoId = null;  // duo profile: 'lowest id-highest id'
+let matchId = null;  // match open in the dialog (shareable: #…?m=id)
+let shownMatch = null;  // match whose report the dialog shows now
 // Forfaits: the federation flags them; its standings count 0-5 (or a loss for both).
 // 'odd' = the recorded score is a real result (not 0-0 and not the forfeit score) - shown as 28-2 on the
 // federation's match pages, so the outcome may still change. Users can choose to count those as played.
 const FF_SCORE = { 1: [0, 5], 2: [5, 0], 3: [0, 0] };
+// one status per match (methodology "Matchstatus"); postponed or cancelled cannot be told apart in the source
+function matchStatus(m) {
+  if (!m.pl || m.hs == null) return m.d >= today() ? { k: 'plan', t: 'nog te spelen' } : { k: 'nores', t: 'nog geen uitslag', tip: 'Datum voorbij, geen uitslag bij de federatie: uitgesteld, afgelast of nog niet ingevoerd.' };
+  if (ffAhead(m)) return { k: 'ffahead', t: 'forfait, vooraf geregistreerd', tip: 'De federatie registreerde dit forfait al vóór de matchdatum: het telt mee in het klassement, maar er wordt niet gespeeld.' };
+  if (m.ff) return (D.ev.get(m.id) || []).length ? { k: 'ffrep', t: 'forfait met verslag', tip: 'Er werd gespeeld (er is een matchverslag), maar de federatie rekent de match als forfait.' } : { k: 'ff', t: 'forfait' };
+  return { k: 'play', t: 'gespeeld' };
+}
 function ffKind(m) {
   if (!m.ff || m.hs == null) return null;
   const [a, b] = FF_SCORE[m.ff];
@@ -62,7 +75,10 @@ function loadSeason(s) {
     for (const l of data.lu) { D.cov.set(l[0], (D.cov.get(l[0]) || 0) | 2); if (l[6] && l[7] > 0) D.cov.set(l[0], D.cov.get(l[0]) | 4); }
     for (const x of Array.isArray(data.rf) ? data.rf : []) if (Array.isArray(x) && x.length) { D.rf.set(+x[0], x.slice(1).map(Number).filter(i => Number.isFinite(i) && i > 0)); D.cov.set(+x[0], (D.cov.get(+x[0]) || 0) | 8); }
     if (pen) D.penSeason.add(s);
-    D.loaded.add(s);
+    // seasons where goal types (PP/SH/PS) and MVPs were registered: elsewhere these are "not registered", not 0
+    if (data.ev.some(e => e[1] === 'G' && e[9])) D.codeSeason.add(s);
+    if (data.lu.some(l => l[9])) D.mvpSeason.add(s);
+    D.loaded.add(s); dispatchEvent(new Event('fb:seasonloaded'));
   })().catch(err => { seasonLoads.delete(s); throw err; }));
   return seasonLoads.get(s);
 }
@@ -97,6 +113,9 @@ function matchOk(m, { team = true, season = true } = {}) {
   return true;
 }
 const played = arr => arr.filter(m => m.pl && m.hs != null);
+// played up to today: a forfeit registered before its match date counts in the standings, but is no recent result
+const playedNow = arr => played(arr).filter(m => m.d <= today());
+const ffAhead = m => m.ff && m.d > today();
 function filtered(opts) { return D.matches.filter(m => matchOk(m, opts)); }
 
 // ---------- stats engines
@@ -113,7 +132,7 @@ function teamTable(ms, onlyFilteredTeams = true, only = null) {
       const o = g(me); o.gp++; o.gf += f; o.ga += a; o.seasons.add(m.s);
       const res = (useFf && m.ff === 3) || f < a ? 'L' : f > a ? 'W' : 'D';
       if (res === 'W') { o.w++; o.pts += 2; } else if (res === 'D') { o.d++; o.pts += 1; } else o.l++;
-      o.form.push({ res, m });
+      if (m.d <= today()) o.form.push({ res, m });  // a forfeit the federation registered ahead of its date is a result, not recent form
       const p = m.per || [];
       for (let i = 0; i < 3; i++) { o.per[i] += side ? (p[5 + i] || 0) : (p[i] || 0); o.pga[i] += side ? (p[i] || 0) : (p[5 + i] || 0); }
       o.per[3] += side ? (p[8] || 0) : (p[3] || 0); o.pga[3] += side ? (p[3] || 0) : (p[8] || 0);
@@ -126,9 +145,19 @@ const rankSort = (a, b) => b.pts - a.pts || (b.gf - b.ga) - (a.gf - a.ga) || b.g
 // the rest are the interrupted 2019-20 and 2020-21 seasons and phases still being played):
 // points, then wins, then the mutual results of the teams still tied (only when they all played each other
 // equally often), then goal difference and goals scored.
+// phases whose order differs from the federation's, with the reason as far as it can be established (round id)
+const KL_DEV = {
+  187: 'Seizoen 2019-20, afgebroken door COVID: bij gelijke punten en overwinningen plaatst de federatie op doelsaldo, niet op het onderlinge resultaat. Deze site volgt het onderlinge resultaat.',
+  199: 'Seizoen 2019-20, afgebroken door COVID: de ploegen speelden niet even veel matchen. De federatie lijkt dan op punten per match te rangschikken; deze site volgt de gewone regel.',
+  220: 'Seizoen 2020-21, afgebroken door COVID (4 van de 9 matchen gespeeld): de federatie rangschikt op doelsaldo; deze site gebruikt het onderlinge resultaat omdat er geen matchen meer gepland zijn.',
+  287: 'Onverklaard: bij gelijke punten en overwinningen gebruikt de federatie hier het doelsaldo vóór het onderlinge resultaat, anders dan in de andere fases. Gemeld als vraag aan de federatie.',
+};
 function officialSort(rows, ms) {
   const byPts = new Map(); for (const r of rows) { const k = r.pts; if (!byPts.has(k)) byPts.set(k, []); byPts.get(k).push(r); }
   const overall = (a, b) => (b.gf - b.ga) - (a.gf - a.ga) || b.gf - a.gf || a.name.localeCompare(b.name);
+  // the federation uses the mutual result only once the phase is complete; while matches remain, goal difference
+  // decides (checked on the phases that differed: 2026-27 D3 East and West, 2019-20 U13 and 2020-21 U16 phases)
+  const phaseDone = !ms.some(m => !m.pl && !m.ff && m.d >= today());
   const out = [];
   for (const pts of [...byPts.keys()].sort((a, b) => b - a)) {
     const byW = new Map(); for (const r of byPts.get(pts)) { if (!byW.has(r.w)) byW.set(r.w, []); byW.get(r.w).push(r); }
@@ -138,7 +167,7 @@ function officialSort(rows, ms) {
       const names = new Set(g.map(r => r.name));
       const mutual = played(ms).filter(m => names.has(teamName(m.h)) && names.has(teamName(m.a)) && teamName(m.h) !== teamName(m.a));
       const pairs = new Map(); for (const m of mutual) { const k = [teamName(m.h), teamName(m.a)].sort().join('\u0001'); pairs.set(k, (pairs.get(k) || 0) + 1); }
-      const complete = pairs.size === g.length * (g.length - 1) / 2 && new Set(pairs.values()).size === 1;
+      const complete = phaseDone && pairs.size === g.length * (g.length - 1) / 2 && new Set(pairs.values()).size === 1;
       const H = new Map(complete ? teamTable(mutual, false).map(r => [r.name, r]) : []);
       const h = n => H.get(n) || { pts: 0, gf: 0, ga: 0 };
       out.push(...[...g].sort((a, b) => h(b.name).pts - h(a.name).pts || (h(b.name).gf - h(b.name).ga) - (h(a.name).gf - h(a.name).ga) || h(b.name).gf - h(a.name).gf || overall(a, b)));
@@ -157,7 +186,7 @@ function teamEventStats(ms) {
     for (const e of ev || []) {
       const [, k, , , team, , , , pen, code] = e; if (!team) continue;
       const opp = team === m.h ? m.a : m.h; const o = g(team);
-      if (k === 'P') { o.pen++; o.pim += penMin(pen); if (pen !== 'P10' && pen !== 'MS' && pen !== 'P10_') { o.taken++; g(opp).drawn++; } }
+      if (k === 'P') { o.pen++; o.pim += penMin(pen); if (isBench(pen)) { o.taken++; g(opp).drawn++; } }
       if (k === 'G') { if (hasCode(code, 'PP')) { o.ppg++; g(opp).ppga++; } if (hasCode(code, 'SH')) o.shg++; if (hasCode(code, 'PS')) o.psg++; if (hasCode(code, 'EN') || hasCode(code, 'WG')) o.en++; }
       if (k === 'O') o.og++;
     }
@@ -166,6 +195,22 @@ function teamEventStats(ms) {
   return T;
 }
 function penMin(p) { if (!p) return 0; if (p === 'B2') return 2; if (p === 'B2+2') return 4; if (p === 'B5') return 5; if (p.startsWith('P10')) return 10; if (p === 'MP') return 24; if (p.startsWith('MP') || p === 'M') return 25; const n = parseInt(p.replace(/\D/g, '')); return isFinite(n) ? n : 2; }
+// ---------- shared definitions (the same figure is computed the same way on every tab; see methodology)
+// bench penalty: everything that puts a team short-handed (2, 2+2, 5 minutes, match penalties), not the 10-minute
+// personal penalty. Denominator of "powerplay goals per bench penalty"
+const isBench = p => !String(p || '').startsWith('P10') && p !== 'MS';
+// penalties: all registered penalties in matches with penalty registration (from 2013-14; a forfeit with a match
+// report counts, the game was played). With a team filter: the penalties of the selected teams.
+// per: periods 1-3, [3] overtime, [4] no time registered
+function penTotals(ms) {
+  const o = { n: 0, matches: 0, per: [0, 0, 0, 0, 0] };
+  for (const m of played(ms)) {
+    const ev = D.ev.get(m.id); if (!ev || !ev.length || !D.penSeason.has(m.s)) continue;
+    o.matches++;
+    for (const e of ev) if (e[1] === 'P' && teamOk(e[4])) { o.n++; o.per[e[2] >= 1 && e[2] <= 4 ? e[2] - 1 : 4]++; }
+  }
+  return o;
+}
 const benchMin = p => p === 'B2' ? 2 : p === 'B2+2' ? 4 : p === 'B5' ? 5 : (p || '').startsWith('MP') ? 5 : 0;
 
 // player stats; when the match has event goals we trust events, otherwise lineup goal/assist fields
@@ -173,17 +218,20 @@ const hasCode = (c, k) => String(c || '').split('+').includes(k);
 const evOrder = (a, b) => (a[2] || 9) - (b[2] || 9) || a[3] - b[3];
 function playerStats(ms, { teamFilter = true, teamPred = null } = {}) {
   const P = new Map();
-  const g = (pid, team) => { if (!P.has(pid)) P.set(pid, { id: pid, teams: new Set(), gp: 0, g: 0, a: 0, ppg: 0, shg: 0, psg: 0, gwg: 0, pen: 0, pim: 0, mvp: 0, gk: 0, gkAll: 0, sv: 0, ga: 0, matches: new Set(), teamIds: new Set(), seasons: new Set() }); const o = P.get(pid); if (team) { o.teams.add(teamName(team)); o.teamIds.add(team); } return o; };
+  const g = (pid, team) => { if (!P.has(pid)) P.set(pid, { id: pid, teams: new Set(), gp: 0, g: 0, a: 0, ppg: 0, shg: 0, psg: 0, gwg: 0, pen: 0, pim: 0, mvp: 0, penM: 0, codeM: 0, gwgM: 0, mvpM: 0, gk: 0, gkAll: 0, sv: 0, ga: 0, matches: new Set(), teamIds: new Set(), seasons: new Set() }); const o = P.get(pid); if (team) { o.teams.add(teamName(team)); o.teamIds.add(team); } return o; };
   const teamGames = new Map();  // matches per team id in the selection: denominator for participation
   for (const m of played(ms)) for (const t of [m.h, m.a]) teamGames.set(t, (teamGames.get(t) || 0) + 1);
   for (const m of played(ms)) {
     const ev = D.ev.get(m.id) || []; const lu = D.lu.get(m.id) || [];
     const evGoals = ev.some(e => e[1] === 'G');
     const tOk = t => teamPred ? teamPred(t) : (!teamFilter || teamOk(t));
+    // what this match registered: the denominators of penalties, goal types, game-winners and MVPs
+    const av = { penM: ev.length > 0 && D.penSeason.has(m.s), codeM: evGoals && D.codeSeason.has(m.s), gwgM: evGoals && ev.some(e => e[1] === 'G' && e[2] >= 1), mvpM: D.mvpSeason.has(m.s) && lu.length > 0 };
+    const add = o => { o.matches.add(m.id); o.gp++; for (const k in av) if (av[k]) o[k]++; };
     const teamOf = new Map();
     for (const l of lu) {
       teamOf.set(l[2], l[1]); if (!tOk(l[1])) continue;
-      const o = g(l[2], l[1]); if (!o.matches.has(m.id)) { o.matches.add(m.id); o.gp++; }
+      const o = g(l[2], l[1]); if (!o.matches.has(m.id)) add(o);
       if (!evGoals) { o.g += l[4]; o.a += l[5]; }
       if (l[9]) o.mvp++;
       if (l[6]) { o.gkAll++; if (hasSv(m.id)) { o.gk++; o.sv += l[7]; o.ga += l[8]; } }
@@ -200,10 +248,10 @@ function playerStats(ms, { teamFilter = true, teamPred = null } = {}) {
       const team = et || teamOf.get(p1) || 0;
       if (!tOk(team)) return;
       if (k === 'G') {
-        if (p1) { const o = g(p1, team); if (!o.matches.has(m.id)) { o.matches.add(m.id); o.gp++; } o.g++; if (hasCode(code, 'PP')) o.ppg++; if (hasCode(code, 'SH')) o.shg++; if (hasCode(code, 'PS')) o.psg++; if (e === gwgEv) o.gwg++; }
-        if (p2) { const o = g(p2, team); if (!o.matches.has(m.id)) { o.matches.add(m.id); o.gp++; } o.a++; }
-      } else if (k === 'A' && p1) { const o = g(p1, team); if (!o.matches.has(m.id)) { o.matches.add(m.id); o.gp++; } o.a++;
-      } else if (k === 'P' && p1) { const o = g(p1, team); if (!o.matches.has(m.id)) { o.matches.add(m.id); o.gp++; } o.pen++; o.pim += penMin(pen); }
+        if (p1) { const o = g(p1, team); if (!o.matches.has(m.id)) add(o); o.g++; if (hasCode(code, 'PP')) o.ppg++; if (hasCode(code, 'SH')) o.shg++; if (hasCode(code, 'PS')) o.psg++; if (e === gwgEv) o.gwg++; }
+        if (p2) { const o = g(p2, team); if (!o.matches.has(m.id)) add(o); o.a++; }
+      } else if (k === 'A' && p1) { const o = g(p1, team); if (!o.matches.has(m.id)) add(o); o.a++;
+      } else if (k === 'P' && p1) { const o = g(p1, team); if (!o.matches.has(m.id)) add(o); o.pen++; o.pim += penMin(pen); }
     });
   }
   for (const o of P.values()) {
@@ -339,13 +387,20 @@ function stateStats(ms, teamPred) {
 
 // ---------- totals vs per match
 // Columns marked rel:'pm' are divided by the number of matches (den), rel:'pct' become a percentage of it.
+// c.den: the matches in which this figure was registered (e.g. penalties only from 2013-14). Without any such
+// match the value is "not registered" (–), not 0, and "per match" divides by those matches only
+const NA = '<span class="muted" title="Niet geregistreerd in deze matchen">–</span>';
 function relCols(cols, den = 'gp') {
-  if (!F.rel) return cols;
-  return cols.map(c => {
-    if (!c.rel) return c;
-    const base = c.v || (r => r[c.k]);
-    if (c.rel === 'pct') return { ...c, h: c.h + ' %', title: (c.title || c.h) + ' in procent van de matchen', v: r => r[den] ? base(r) / r[den] * 100 : null, f: r => r[den] ? nl(base(r) / r[den] * 100, 0) + '%' : '–' };
-    return { ...c, h: c.h + '/M', title: (c.title || c.h) + ' per match', v: r => r[den] ? base(r) / r[den] : null, f: r => r[den] ? nl(base(r) / r[den], 2) : '–' };
+  return cols.map(c0 => {
+    const c = c0.den ? { ...c0, title: (c0.title || c0.h) + ' (enkel matchen waarin dit geregistreerd werd)' } : c0;
+    if (!F.rel || !c.rel) {
+      if (!c.den) return c;
+      const base = c.v || (r => r[c.k]);
+      return { ...c, v: r => r[c.den] ? base(r) : null, f: r => r[c.den] ? (c.f ? c.f(r) : esc(base(r))) : NA };
+    }
+    const d = c.den || den, base = c.v || (r => r[c.k]);
+    if (c.rel === 'pct') return { ...c, h: c.h + ' %', title: (c.title || c.h) + ' in procent van de matchen', v: r => r[d] ? base(r) / r[d] * 100 : null, f: r => r[d] ? nl(base(r) / r[d] * 100, 0) + '%' : '–' };
+    return { ...c, h: c.h + '/M', title: (c.title || c.h) + ' per match', v: r => r[d] ? base(r) / r[d] : null, f: r => r[d] ? nl(base(r) / r[d], 2) : (c.den ? NA : '–') };
   });
 }
 function relToggle() {
@@ -358,13 +413,14 @@ function bindRel(el) {
     onFilter();
   });
 }
-const REL_NOTE = '<p class="note">Per match = totaal gedeeld door het aantal gespeelde matchen in de selectie. Deelname = matchen van de speler ÷ matchen van zijn ploeg(en) in de selectie (bv. blessures, later ingestroomd). Seiz. = aantal seizoenen in de selectie. Gebruik bij "per match" een minimum aantal matchen om uitschieters te vermijden.</p>';
+const REL_NOTE = '<p class="note">Per match = totaal gedeeld door het aantal gespeelde matchen in de selectie. Geregistreerde deelname = matchen van de speler ÷ alle matchen van zijn ploeg(en) in de selectie (bv. blessures, later ingestroomd). Seiz. = aantal seizoenen in de selectie. Gebruik bij "per match" een minimum aantal matchen om uitschieters te vermijden.</p>';
 
 // ---------- generic UI pieces
 // short explanations of abbreviations, shown when hovering a column header
-const GLOSS = { M: 'Gespeelde matchen', W: 'Gewonnen', V: 'Verloren', Pnt: 'Punten', 'Pnt/M': 'Punten per match', PIM: 'Strafminuten (penalty infraction minutes)', PPG: 'Goals in powerplay', SHG: 'Goals in ondertal', PSG: 'Goals uit strafslagen', GWG: 'Beslissende goals: de goal die de winnaar één goal voor zette op het eindtotaal van de verliezer', '+/-': 'Doelsaldo', 'W %': 'Winstpercentage', Seiz: 'Aantal seizoenen', 'Seiz.': 'Aantal seizoenen', 'Redd.': 'Reddingen', 'Redd. %': 'Reddingspercentage = reddingen ÷ (reddingen + tegengoals)', GAA: 'Tegengoals per match in doel', Deelname: 'Gespeelde matchen ÷ matchen van zijn ploeg(en)' };
+const GLOSS = { M: 'Gespeelde matchen', W: 'Gewonnen', V: 'Verloren', Pnt: 'Punten', 'Pnt/M': 'Punten per match', PIM: 'Strafminuten: 2′ = 2, 2+2′ = 4, 5′ = 5, 10′ = 10, matchstraf 24 à 25 (zie Methodologie)', PPG: 'Goals in powerplay', SHG: 'Goals in ondertal', PSG: 'Goals uit strafslagen', GWG: 'Beslissende goals: de goal die de winnaar één goal voor zette op het eindtotaal van de verliezer', '+/-': 'Doelsaldo', 'W %': 'Winstpercentage', Seiz: 'Aantal seizoenen', 'Seiz.': 'Aantal seizoenen', 'Redd.': 'Reddingen', 'Redd. %': 'Reddingspercentage = reddingen ÷ (reddingen + tegengoals)', GAA: 'Tegengoals per match in doel', Deelname: 'Geregistreerde deelname: matchen waarin de speler in de opstelling of het verslag staat ÷ alle matchen van zijn ploeg(en) in de selectie (ook matchen van vóór of na zijn periode bij die ploeg)' };
 function table(id, cols, rows, { key, dir = -1, click, limit = 100, stack = true } = {}) {
   const st = sortState[id] || (sortState[id] = { key: key || cols.find(c => c.sort)?.k, dir });
+  if (st.def === undefined) st.def = key || cols.find(c => c.sort)?.k;  // default order: not written in the link
   const col = cols.find(c => c.k === st.key);
   if (col) rows = [...rows].sort((a, b) => { const va = col.v ? col.v(a) : a[col.k], vb = col.v ? col.v(b) : b[col.k]; if (va == null && vb == null) return 0; if (va == null) return 1; if (vb == null) return -1; const c = typeof va === 'string' ? va.localeCompare(vb, 'nl') : va - vb; return c * st.dir; });
   const page = st.page || 0; const tot = rows.length; const shown = rows.slice(page * limit, page * limit + limit);
@@ -380,7 +436,7 @@ function table(id, cols, rows, { key, dir = -1, click, limit = 100, stack = true
   const html = `<div class="scroll${shown.length > 25 ? ' tall' : ''}"><table class="${stack ? 'stack' : ''}" id="t-${id}"><thead><tr>${head}</tr></thead><tbody>${body || `<tr><td colspan="${cols.length}" class="l muted">Geen gegevens voor deze selectie.</td></tr>`}</tbody></table></div>${pager}`;
   return { html, bind(root) {
     $$(`#t-${id} th[data-k]`, root).forEach(th => { const go = () => { const k = th.dataset.k; if (st.key === k) st.dir *= -1; else { st.key = k; st.dir = cols.find(c => c.k === k).asc ? 1 : -1; } st.page = 0; render(); }; th.onclick = go; th.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } }; });
-    if (click) $$(`#t-${id} tr.click`, root).forEach(tr => { const go = () => click(rows[+tr.dataset.i]); tr.onclick = go; tr.onkeydown = e => { if (e.key === 'Enter') go(); }; });
+    if (click) $$(`#t-${id} tr.click`, root).forEach(tr => { const go = () => click(rows[+tr.dataset.i]); tr.onclick = go; tr.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } }; });
     $$('[data-pg]', root).forEach(b => b.onclick = () => { st.page = Math.max(0, page + +b.dataset.pg); render(); });
   }, rows, cols };
 }
@@ -396,25 +452,28 @@ function hist(groups) { // groups: [{label, cells:[{l,v}]}]
   const mx = Math.max(1, ...groups.flatMap(g => g.cells.map(c => c.v)));
   return `<div class="hist" role="img" aria-label="${esc(groups.map(g => g.label + ': ' + g.cells.map(c => c.l + ' ' + c.v).join(', ')).join('; '))}">${groups.map((g, gi) => (gi ? '<span class="sep"></span>' : '') + g.cells.map(c => `<div class="c"><b>${c.v || ''}</b><i style="height:${c.v / mx * 100}%"></i><span>${esc(c.l)}</span></div>`).join('')).join('')}</div>`;
 }
+// names come from an external source: a cell starting with = + - @ (or a tab or CR) could run as a formula in a
+// spreadsheet, so it is prefixed with an apostrophe (CSV injection)
+const csvSafe = v => { const t = String(v ?? ''); return /^[=+\-@\t\r]/.test(t) ? "'" + t : t; };
 function copyCsv(cols, rows) {
-  const lines = [cols.map(c => c.h).join(';')].concat(rows.map(r => cols.map(c => { const v = c.csv ? c.csv(r) : (c.v ? c.v(r) : r[c.k]); return typeof v === 'number' ? String(v).replace('.', ',') : `"${String(v ?? '').replace(/"/g, '""')}"`; }).join(';')));
+  const lines = [cols.map(c => c.h).join(';')].concat(rows.map(r => cols.map(c => { const v = c.csv ? c.csv(r) : (c.v ? c.v(r) : r[c.k]); return typeof v === 'number' ? String(v).replace('.', ',') : `"${csvSafe(v).replace(/"/g, '""')}"`; }).join(';')));
   return navigator.clipboard.writeText(lines.join('\n'));
 }
 const resPill = r => `<span class="pill ${r}">${r === 'W' ? 'W' : r === 'L' ? 'V' : 'G'}</span>`;
 
 // ---------- filter widgets
 function multiSelect(el, { label, options, set, allText, onChange, search = true }) {
-  el.innerHTML = `<button class="ddb" type="button" aria-haspopup="true" aria-expanded="false" aria-labelledby="${label}"></button><div class="ddp" role="group">${search ? '<input type="search" placeholder="Zoeken…" aria-label="Zoeken in lijst">' : ''}<div class="acts"><button type="button" data-a="all">Alles</button><button type="button" data-a="none">Wissen</button></div><div class="opts"></div></div>`;
+  el.innerHTML = `<button class="ddb" type="button" aria-haspopup="true" aria-expanded="false" aria-labelledby="${label}"></button><div class="ddp" role="group">${search ? '<input type="search" placeholder="Zoeken…" aria-label="Zoeken in lijst">' : ''}<div class="acts"><button type="button" data-a="all" title="Vink alle opties aan die de zoekterm bevatten (zonder zoekterm: geen filter)">Alle zichtbare</button><button type="button" data-a="none" title="Geen filter: alles telt mee">Filter wissen</button></div><div class="opts"></div></div>`;
   const btn = $('.ddb', el), opts = $('.opts', el), q = $('input[type=search]', el);
-  const summary = () => { btn.textContent = !set.size ? allText : set.size === 1 ? options().find(o => set.has(o.v))?.t ?? [...set][0] : `${set.size} geselecteerd`; btn.title = set.size ? options().filter(o => set.has(o.v)).map(o => o.t).join(', ') : allText; };
+  const summary = () => { const names = options().filter(o => set.has(o.v)).map(o => o.t); btn.textContent = !set.size ? allText : set.size === 1 ? names[0] ?? [...set][0] : set.size <= 3 && names.join(', ').length <= 38 ? names.join(', ') : `${set.size} geselecteerd`; btn.title = set.size ? options().filter(o => set.has(o.v)).map(o => o.t).join(', ') : allText; };
   const draw = () => {
-    const term = (q?.value || '').toLowerCase(); let last = null;
-    opts.innerHTML = options().filter(o => !term || o.t.toLowerCase().includes(term)).map(o => { const g = o.g && o.g !== last ? `<div class="grp">${esc(o.g)}</div>` : ''; last = o.g; return `${g}<label class="opt"><input type="checkbox" value="${esc(o.v)}" ${set.has(o.v) ? 'checked' : ''}> ${esc(o.t)}${o.n != null ? ` <span class="muted">(${o.n})</span>` : ''}</label>`; }).join('') || '<div class="muted" style="padding:8px">Niets gevonden</div>';
+    const term = fold((q?.value || '')); let last = null;
+    opts.innerHTML = options().filter(o => !term || fold(o.t).includes(term)).map(o => { const g = o.g && o.g !== last ? `<div class="grp">${esc(o.g)}</div>` : ''; last = o.g; return `${g}<label class="opt"><input type="checkbox" value="${esc(o.v)}" ${set.has(o.v) ? 'checked' : ''}> ${esc(o.t)}${o.n != null ? ` <span class="muted">(${o.n})</span>` : ''}</label>`; }).join('') || '<div class="muted" style="padding:8px">Niets gevonden</div>';
     $$('input[type=checkbox]', opts).forEach(cb => cb.onchange = () => { const o = options().find(x => String(x.v) === cb.value); if (cb.checked) set.add(o.v); else set.delete(o.v); summary(); onChange(); });
   };
   btn.onclick = () => { const open = !el.classList.contains('open'); $$('.dd.open').forEach(d => { d.classList.remove('open'); $('.ddb', d).setAttribute('aria-expanded', 'false'); }); if (open) { el.classList.add('open'); btn.setAttribute('aria-expanded', 'true'); draw(); q?.focus(); } };
   if (q) q.oninput = draw;
-  $('[data-a=all]', el).onclick = () => { set.clear(); options().forEach(o => { if (!(q?.value) || o.t.toLowerCase().includes(q.value.toLowerCase())) set.add(o.v); }); if (!q?.value) set.clear(); draw(); summary(); onChange(); };
+  $('[data-a=all]', el).onclick = () => { set.clear(); options().forEach(o => { if (!(q?.value) || fold(o.t).includes(fold(q.value))) set.add(o.v); }); if (!q?.value) set.clear(); draw(); summary(); onChange(); };
   $('[data-a=none]', el).onclick = () => { set.clear(); draw(); summary(); onChange(); };
   summary();
   return { summary, draw };
@@ -423,6 +482,7 @@ document.addEventListener('click', e => { if (!e.target.closest('.dd')) $$('.dd.
 document.addEventListener('keydown', e => { if (e.key === 'Escape') { $$('.dd.open').forEach(d => d.classList.remove('open')); closeDlg(); } });
 
 let W = {};
+let syncDatesFn = () => {};  // set once the date fields exist
 function seriesOptions() {
   const cnt = new Map();
   for (const m of D.matches) { if (F.seasons.size && !F.seasons.has(m.s)) continue; if (F.niveau.size && !F.niveau.has(niveauOf(m.t))) continue; const n = serMap.get(m.t)?.norm; if (n) cnt.set(n, (cnt.get(n) || 0) + 1); }
@@ -444,6 +504,7 @@ function seasonRange() { // min/max date of the selected seasons
   return [Math.min(...ds), Math.max(...ds)];
 }
 function onFilter() {
+  if (F.from && F.to && F.from > F.to) { [F.from, F.to] = [F.to, F.from]; syncDatesFn(); }  // a period that ends before it starts: swapped
   W.niveau.summary(); W.series.summary(); W.team.summary(); W.fase.summary();
   store.set('f', { seasons: [...F.seasons], niveau: [...F.niveau], series: [...F.series], teams: [...F.teams], fases: [...F.fases], from: F.from, to: F.to, ffField: F.ffField, rel: F.rel });
   chips(); render();
@@ -489,6 +550,78 @@ function penTypeName(p, d) {
 }
 const V = {};
 
+// ---------- penalty categories that stay comparable across the IFF rule editions. The match record only gives the
+// type (B2, B5, B2+2, P10, MP1-3, MP) and the code; the 2022 edition renamed and merged types (see regels.json).
+// MP1 before 2022 is put with the technical match penalty: an approximation, stated on the page.
+const PEN_CAT = [['minor', 'Kleine bankstraf (2′)', 'B2'], ['major', 'Grote bankstraf (5′, sinds 2022 2+2′)', 'B5, B2+2'], ['pers', 'Persoonlijke straf (10′)', 'P10'],
+  ['tmp', 'Matchstraf 1 / technische matchstraf', 'MP1; MP met code 301'], ['mp', 'Matchstraf 2-3 / matchstraf', 'MP2, MP3; MP met andere code'], ['oth', 'Soort onbekend', 'andere of leeg']];
+function penCat(type, code) {
+  const t = String(type || '');
+  if (t === 'B2') return 'minor'; if (t === 'B5' || t === 'B2+2') return 'major'; if (t.includes('P10')) return 'pers';
+  if (t === 'MP1') return 'tmp'; if (t === 'MP2' || t === 'MP3') return 'mp'; if (t === 'MP') return code === '301' ? 'tmp' : 'mp';
+  return 'oth';
+}
+// per season of the selection: matches with penalty registration (same base as penTotals) and counts per category and code
+function penEvo(ms) {
+  const S = new Map();
+  for (const m of played(ms)) {
+    const ev = D.ev.get(m.id); if (!ev || !ev.length || !D.penSeason.has(m.s)) continue;
+    const o = S.get(m.s) || (S.set(m.s, { m: 0, n: 0, cat: new Map(), code: new Map(), d: m.d }), S.get(m.s)); o.m++; o.d = Math.min(o.d, m.d);
+    for (const e of ev) if (e[1] === 'P' && teamOk(e[4])) { o.n++; const k = penCat(e[8], e[9]); o.cat.set(k, (o.cat.get(k) || 0) + 1); const c = e[9] && e[9] !== 'N/A' ? e[9] : '?'; o.code.set(c, (o.code.get(c) || 0) + 1); }
+  }
+  return S;
+}
+// first season of each IFF edition within a list of seasons (ascending)
+function editionStarts(seasonsAsc, S) {
+  const out = new Map(); let prev = null;
+  for (const s2 of seasonsAsc) { const ed = editionFor(S.get(s2).d)?.editie || ''; if (prev !== null && ed !== prev) out.set(s2, ed); prev = ed; }
+  return out;
+}
+function penEvoCard(ms) {
+  const st = sortState.penEvo || (sortState.penEvo = { rows: 'cat', val: 'p100' });
+  const S = penEvo(ms); const seasonsAsc = [...S.keys()].sort(bySeason);
+  if (!seasonsAsc.length) return '';
+  const edS = editionStarts(seasonsAsc, S), lastS = seasonsAsc[seasonsAsc.length - 1], open = seasonIdOpen(lastS);
+  const tot = new Map(); for (const o of S.values()) for (const [k, v] of (st.rows === 'cat' ? o.cat : o.code)) tot.set(k, (tot.get(k) || 0) + v);
+  let rows;
+  if (st.rows === 'cat') rows = PEN_CAT.filter(c => tot.get(c[0])).map(c => ({ k: c[0], n: c[1], sub: c[2] }));
+  else { const top = [...tot].filter(([k]) => k !== '?').sort((a, b) => b[1] - a[1]).slice(0, 12); rows = top.map(([k]) => ({ k, n: offence(k, S.get(lastS).d), sub: '' }));
+    const rest = [...tot].filter(([k]) => !top.some(t => t[0] === k)); if (rest.length) rows.push({ k: '__rest', n: 'Overige codes' + (tot.get('?') ? ' (incl. zonder code)' : ''), sub: '', rest: rest.map(r => r[0]) }); }
+  const cnt = (o, r) => r.rest ? r.rest.reduce((a, k) => a + (o.code.get(k) || 0), 0) : ((st.rows === 'cat' ? o.cat : o.code).get(r.k) || 0);
+  const val = (o, r) => st.val === 'abs' ? cnt(o, r) : cnt(o, r) / o.m * 100;
+  const fmtV = v => st.val === 'abs' ? fmtInt(v) : (v >= 10 ? nl(v, 0) : nl(v, 1));
+  const short = s2 => String(seasonName(s2)).replace(/^20(\d\d)-(\d\d)$/, '$1-$2');
+  const head = `<tr><th class="l" scope="col">${st.rows === 'cat' ? 'Categorie' : 'Strafcode'}</th>${seasonsAsc.map(s2 => `<th scope="col" class="${edS.has(s2) ? 'edb' : ''}" title="${esc(seasonName(s2))} · ${S.get(s2).m} matchen met strafregistratie · IFF-editie ${esc(editionFor(S.get(s2).d)?.editie || '?')}">${esc(short(s2))}${edS.has(s2) ? `<small>IFF ${esc(edS.get(s2))}</small>` : ''}</th>`).join('')}<th scope="col">Totaal</th></tr>`;
+  const body = rows.map(r => { const vs = seasonsAsc.map(s2 => val(S.get(s2), r)), mx = Math.max(...vs) || 1, all = seasonsAsc.reduce((a, s2) => a + cnt(S.get(s2), r), 0), allM = seasonsAsc.reduce((a, s2) => a + S.get(s2).m, 0);
+    return `<tr><th class="l" scope="row" title="${esc(r.sub ? r.n + ' · ' + r.sub : r.n)}">${esc(r.n)}${r.sub ? `<small>${esc(r.sub)}</small>` : ''}</th>${seasonsAsc.map((s2, i) => { const o = S.get(s2), c = cnt(o, r), a = Math.round(vs[i] / mx * 70), small = o.m < 20;
+      return `<td class="${edS.has(s2) ? 'edb' : ''}${a > 40 ? ' hi' : ''}${small ? ' sm' : ''}" style="background:color-mix(in oklab, var(--c1) ${a}%, transparent)" title="${esc(r.n)} · ${esc(seasonName(s2))}${s2 === lastS && open ? ' (lopend seizoen)' : ''}: ${c} straf${c === 1 ? '' : 'fen'} in ${o.m} matchen = ${nl(c / o.m * 100, 1)} per 100 matchen${small ? ' · minder dan 20 matchen' : ''}">${c ? fmtV(vs[i]) : '·'}</td>`; }).join('')}<td class="b">${st.val === 'abs' ? fmtInt(all) : nl(all / allM * 100, 1)}</td></tr>`; }).join('');
+  // evolution of the largest rows (without the minor bench penalty: it would flatten the others)
+  const lineRows = rows.filter(r => r.k !== 'minor' && !r.rest).slice(0, 5);
+  const pal = ['var(--c1)', 'var(--c2)', 'var(--c3)', 'var(--c4)', 'var(--c5)'];
+  const SHORT = { major: 'Groot', pers: 'Persoonl.', tmp: 'MS1/techn.', mp: 'Matchstraf', oth: 'Onbekend' };
+  const lines = lineRows.map((r, i) => ({ name: st.rows === 'cat' ? r.n.replace(/ \(.*$/, '') : r.k + ' ' + codeInfo(r.k, S.get(lastS).d).name, short: st.rows === 'cat' ? SHORT[r.k] : r.k, color: pal[i], pts: seasonsAsc.map(s2 => cnt(S.get(s2), r) / S.get(s2).m * 100) }));
+  const marks = seasonsAsc.map((s2, i) => edS.has(s2) ? { i, t: 'IFF ' + edS.get(s2) } : null).filter(Boolean);
+  const one = seasonsAsc.length < 2;
+  return `<div class="card" id="penevo"><h3>Straffen per seizoen <small>per soort of strafcode</small></h3>${cap(`${st.val === 'abs' ? 'Aantal straffen' : 'Straffen per 100 matchen met strafregistratie'} per seizoen. Kleur per rij: hoe donkerder, hoe hoger t.o.v. het hoogste seizoen van die rij. Een verticale lijn markeert het eerste seizoen van een nieuwe IFF-spelregeleditie.`)}
+    <div class="tools"><label class="muted" for="pe-rows">Rijen</label><select id="pe-rows"><option value="cat" ${st.rows === 'cat' ? 'selected' : ''}>Vergelijkbare categorieën</option><option value="code" ${st.rows === 'code' ? 'selected' : ''}>Strafcodes (top 12)</option></select>
+    <label class="muted" for="pe-val">Waarde</label><select id="pe-val"><option value="p100" ${st.val === 'p100' ? 'selected' : ''}>Per 100 matchen</option><option value="abs" ${st.val === 'abs' ? 'selected' : ''}>Aantal</option></select></div>
+    ${one ? '<p class="note">Je selectie bevat één seizoen. Kies meerdere seizoenen (bv. "Alle zichtbare") om de evolutie te zien.</p>' : ''}
+    <div class="scroll" tabindex="0" role="region" aria-label="Tabel straffen per seizoen (horizontaal scrollen)"><table class="hm"><thead>${head}</thead><tbody>${body}</tbody></table></div>
+    ${!one && lines.length ? `<h4>Evolutie per 100 matchen${st.rows === 'cat' ? ' <small>zonder kleine bankstraffen</small>' : ' <small>top 5 codes</small>'}</h4>${multiLine(seasonsAsc.map(short), lines, { fmt: v => nl(v, 1), cur: open ? seasonsAsc.length - 1 : -1, marks })}` : ''}
+    <p class="note">${st.rows === 'cat' ? 'De categorieën vatten de soorten straf samen zodat ze over de spelregeledities heen vergelijkbaar blijven: in 2022 werd de 5-minutenstraf (B5) een grote bankstraf van 2+2 minuten en werden matchstraf 1/2/3 technische matchstraf (301) en matchstraf (302). Matchstraf 1 van vóór 2022 bij de technische matchstraf zetten is een benadering. ' : 'Een strafcode kan per editie een andere naam of betekenis hebben (bv. code 302 vóór en na juli 2022); de naam in de rij is die van het laatste seizoen, de tooltip per cel geeft de editie. '}Seizoenen met minder dan 20 matchen met strafregistratie staan cursief. ${open ? 'Het lopende seizoen is nog niet afgerond.' : ''}</p></div>`;
+}
+function bindPenEvo(el) {
+  const st = sortState.penEvo; if (!st || !$('#pe-rows', el)) return;
+  $('#pe-rows', el).onchange = e => { st.rows = e.target.value; render(); };
+  $('#pe-val', el).onchange = e => { st.val = e.target.value; render(); };
+}
+
+// shown on top of the landing page (Overzicht); the full text is also in the privacy statement
+const DISCLAIMER = `<div class="disclaimer" role="note"><p><b>Geen garantie op juistheid.</b> Belgian Floorball Stats is een onafhankelijk, niet-officieel project. Alle cijfers worden automatisch berekend uit de publieke gegevens van Floorball Belgium en kunnen fouten, onvolledigheden of vertragingen bevatten, zowel in de brongegevens als in de verwerking. Er wordt geen enkele garantie gegeven over de juistheid, volledigheid of actualiteit.</p>
+<ul><li><b>Officieel</b> zijn enkel de uitslagen, klassementen en beslissingen van de federatie op <a href="https://www.floorballbelgium.be" rel="noopener">floorballbelgium.be</a>. Bij verschillen geldt altijd de federatie.</li>
+<li><b>Interpreteer met zorg:</b> lees de uitleg bij elke grafiek en de meldingen over onvolledige data. Cijfers hangen af van de gekozen selectie, van wat er geregistreerd werd en van de context (reeks, tegenstanders, spelregels, aantal matchen).</li>
+<li><b>Geen beoordeling van personen:</b> statistieken over spelers, keepers en scheidsrechters zeggen niets over iemands kwaliteit of gedrag en mogen niet zo gebruikt worden.</li>
+<li>Aan deze cijfers kunnen geen rechten worden ontleend. De beheerder is niet aansprakelijk voor beslissingen of schade door het gebruik ervan. Fout gezien? Meld het via <a href="werkpunten.html">Werkpunten</a>.</li></ul></div>`;
 V.overzicht = async (el) => {
   const ms = filtered(); const pm = played(ms);
   const goals = pm.reduce((s, m) => s + m.hs + m.as, 0);
@@ -501,14 +634,15 @@ V.overzicht = async (el) => {
   // goals per period / 5 minutes from events
   const per = [0, 0, 0, 0]; const buck = [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]; let evm = 0;
   for (const m of pm) { const ev = D.ev.get(m.id); if (!ev || !ev.some(e => e[1] === 'G' && e[2] >= 1)) continue; evm++; for (const e of ev) { if (e[1] !== 'G' && e[1] !== 'O') continue; if (F.teams.size && !teamOk(e[1] === 'O' ? (e[4] === m.h ? m.a : m.h) : e[4])) continue; const p = e[2]; if (p >= 1 && p <= 3) { per[p - 1]++; buck[p - 1][Math.min(3, Math.floor(e[3] / 300))]++; } else if (p === 4) per[3]++; } }
-  const penm = pm.filter(m => hasEv(m.id) && D.penSeason.has(m.s)).length;
+  const PT = penTotals(ms);
   const big = [...pm].sort((a, b) => Math.abs(b.hs - b.as) - Math.abs(a.hs - a.as) || (b.hs + b.as) - (a.hs + a.as)).slice(0, 5);
   // dashboard: the most recent matchday (matches of the last 3 days with results), teams in form, top scorers per series
-  const lastD = pm.reduce((x, m) => Math.max(x, m.d), 0);
-  const lastDay = pm.filter(m => lastD && (toDate(lastD) - toDate(m.d)) / 864e5 <= 2).sort((a, b) => b.d - a.d || a.tm.localeCompare(b.tm));
+  const pmNow = playedNow(pm);
+  const lastD = pmNow.reduce((x, m) => Math.max(x, m.d), 0);
+  const lastDay = pmNow.filter(m => lastD && (toDate(lastD) - toDate(m.d)) / 864e5 <= 2).sort((a, b) => b.d - a.d || a.tm.localeCompare(b.tm));
   // "now": teams in form and top scorers only in the most recent season of the selection (not a team's last
   // matches years ago, e.g. a club that left D1 long since)
-  const nowS = pm.find(m => m.d === lastD)?.s, nowPm = pm.filter(m => m.s === nowS), nowMs = ms.filter(m => m.s === nowS);
+  const nowS = pmNow.find(m => m.d === lastD)?.s, nowPm = pmNow.filter(m => m.s === nowS), nowMs = ms.filter(m => m.s === nowS);
   const formMin = Math.min(5, Math.max(1, Math.min(...[...new Set(nowPm.flatMap(m => [m.h, m.a]))].map(t => nowPm.filter(m => m.h === t || m.a === t).length))));
   const formRows = teamTable(nowMs).filter(t => t.gp >= Math.max(3, formMin)).map(t => { const f = [...t.form].sort((x, y) => x.m.d - y.m.d).slice(-5); return { t, f, p: f.reduce((a, x) => a + (x.res === 'W' ? 2 : x.res === 'D' ? 1 : 0), 0) }; }).sort((a, b) => b.p - a.p || b.t.pts / b.t.gp - a.t.pts / a.t.gp);
   const serInSel = [...new Set(nowPm.map(m => serMap.get(m.t)?.norm))].filter(Boolean);
@@ -532,13 +666,13 @@ V.overzicht = async (el) => {
     ...[['rep', 'Verslag', 'Matchverslag met goals'], ['lu', 'Opstelling', 'Opstelling met spelers'], ['tl', 'Tijden', 'Alle goals met tijdstip en ploeg (nodig voor stand, slotfase, …)'], ['sv', 'Keepers', 'Reddingen van de keepers geregistreerd'], ['rf', 'Scheidsr.', 'Scheidsrechters geregistreerd'], ['rc', 'Scheidsr.-club', 'Aangeduide scheidsrechtersclub (sinds 2022-23)']]
       .map(([k, h, t]) => ({ k, h, title: t + ', van de gespeelde matchen zonder forfait', v: r => r.nf ? r[k] / r.nf : null, f: r => `<span title="${pct(r[k], r.nf)}">${r[k]}/${r.nf}</span>` })),
   ], seasonRows(filtered({ team: false }), true), { key: 'season', limit: 40, stack: false });
-  el.innerHTML = covNote(ms, ['pen', 'ev']) + `<div class="tools">${relToggle()}</div>
+  el.innerHTML = DISCLAIMER + covNote(ms, ['pen', 'ev']) + `<div class="tools">${relToggle()}</div>
   <div class="kpis">
-    <div class="kpi"><div class="num">${pm.length}</div><div class="l">gespeelde matchen${ms.length > pm.length ? ` · ${ms.length - pm.length} nog te spelen` : ''}</div></div>
-    <div class="kpi"><div class="num">${goals}</div><div class="l">doelpunten · ${nl(pm.length ? goals / pm.length : 0)} per match</div></div>
-    <div class="kpi"><div class="num">${pen}</div><div class="l">straffen · ${nl(penm ? pen / penm : 0)} per match met strafregistratie</div></div>
-    <div class="kpi"><div class="num">${drawn ? nl(pp / drawn, 2) : '–'}</div><div class="l" title="Geen percentage geslaagde powerplays: de bron geeft niet aan wanneer een straf eindigt">powerplaygoals per bankstraf (${pp}/${drawn})</div></div>
-    <div class="kpi"><div class="num">${tt.length}</div><div class="l">ploegen in selectie</div></div>
+    <a class="kpi go" href="${filterHash('matchen')}"><div class="num">${pm.length}</div><div class="l">gespeelde matchen${ms.length > pm.length ? ` · ${ms.length - pm.length} nog te spelen` : ''}</div></a>
+    <a class="kpi go" href="${filterHash('spelers')}"><div class="num">${goals}</div><div class="l">doelpunten · ${nl(pm.length ? goals / pm.length : 0)} per match</div></a>
+    <a class="kpi go" href="${filterHash('straffen')}"><div class="num">${PT.matches ? fmtInt(PT.n) : '–'}</div><div class="l">${PT.matches ? `straffen · ${nl(PT.n / PT.matches)} per match (${fmtInt(PT.matches)} matchen met strafregistratie)` : 'straffen: niet geregistreerd in deze selectie (pas vanaf 2013-14)'}</div></a>
+    <a class="kpi go" href="${filterHash('straffen')}"><div class="num">${drawn ? nl(pp / drawn, 2) : '–'}</div><div class="l" title="Geen percentage geslaagde powerplays: de bron geeft niet aan wanneer een straf eindigt">powerplaygoals per bankstraf (${pp}/${drawn})</div></a>
+    <a class="kpi go" href="${filterHash('ploegen')}"><div class="num">${tt.length}</div><div class="l">ploegen in selectie</div></a>
   </div>
   <div class="grid2">
     ${lastDay.length ? `<div class="card"><h3>Laatste speeldag <small>${dstr(lastD)}</small></h3>${cap('De meest recente uitslagen in de selectie (laatste 3 dagen met matchen).')}${lastDay.slice(0, 10).map(m => matchRow(m)).join('')}${lastDay.length > 10 ? `<p class="muted">en nog ${lastDay.length - 10} matchen (zie Matchen)</p>` : ''}</div>` : ''}
@@ -572,7 +706,7 @@ function seasonRows(ms, cov = false) {
     if (hasEv(m.id)) o.rep++;
     for (const l of D.lu.get(m.id) || []) o.pl.add(l[2]);
     for (const e of ev) { if ((e[1] === 'G' || e[1] === 'A' || e[1] === 'P') && e[5]) o.pl.add(e[5]); if (e[1] === 'G' && e[6]) o.pl.add(e[6]); }
-    if (D.penSeason.has(m.s) && ev.length) { o.penm++; for (const e of ev) { if (e[1] === 'P') { o.pen++; if (!String(e[8]).startsWith('P10')) o.bench++; } if (e[1] === 'G' && hasCode(e[9], 'PP')) o.ppg++; } }
+    if (D.penSeason.has(m.s) && ev.length) { o.penm++; for (const e of ev) { if (e[1] === 'P') { o.pen++; if (isBench(e[8])) o.bench++; } if (e[1] === 'G' && hasCode(e[9], 'PP')) o.ppg++; } }
   }
   if (cov) return [...S.values()];
   for (const o of S.values()) { o.nt = o.teams.size; o.np = o.pl.size; o.gpm = o.nf ? o.goals / o.nf : null; }
@@ -583,15 +717,15 @@ function refLine(m) {
   const ids = D.rf.get(m.id) || [];
   const names = ids.map(i => esc(playerName(i))).join(' en ');
   if (!names && !m.ref) return '';
-  return `<p class="muted" style="margin:0 0 6px">Scheidsrechters: ${names || '<i>niet geregistreerd</i>'}${m.ref ? ` <span class="tag" title="Club die de federatie aanduidde om te fluiten">aangeduid: ${esc(m.ref)}</span>` : ''}</p>`;
+  return `<p class="muted" style="margin:0 0 6px">Scheidsrechters: ${names || (m.pl ? '<i>niet geregistreerd</i>' : '<i>nog niet bekend</i>')}${m.ref ? ` <span class="tag" title="Club die de federatie aanduidde om te fluiten">aangeduid: ${esc(m.ref)}</span>` : ''}</p>`;
 }
 
 function matchRow(m, extra = '') {
   const s = serMap.get(m.t);
   const hw = m.pl && m.hs > m.as, aw = m.pl && m.as > m.hs;
-  return `<div class="mrow" tabindex="0" data-m="${m.id}"><span class="muted">${dshort(m.d)} ${esc(m.tm)}</span><span class="h ${hw ? 'w' : ''}">${esc(teamName(m.h))}</span><span class="sc">${m.pl && m.hs != null ? `${m.hs}-${m.as}` : '–'}</span><span class="${aw ? 'w' : ''}">${esc(teamName(m.a))}</span><span class="meta">${esc(s?.norm || '')} · ${esc(seasonName(m.s))}${m.day ? ` · speeldag ${m.day}` : ''}${faseLabel(m) ? ` · <span class="tag">${esc(faseLabel(m))}</span>` : ''}${ffKind(m) === 'odd' ? ` · <span class="tag warn" title="De federatie rekent deze match als forfait (${esc(ffWho(m))}), maar de site toont de gespeelde score. Mogelijk wordt dit nog aangepast.">forfait? ⚠</span>` : m.ff ? ' · forfait' : ''}${m.per && (m.per[4] || m.per[9]) ? ' · strafslagen' : m.per && (m.per[3] || m.per[8]) ? ' · verlenging' : ''}${extra ? ' · ' + extra : ''}</span></div>`;
+  return `<div class="mrow" tabindex="0" data-m="${m.id}"><span class="muted">${dshort(m.d)} ${esc(m.tm)}</span><span class="h ${hw ? 'w' : ''}">${esc(teamName(m.h))}</span><span class="sc">${m.pl && m.hs != null ? `${m.hs}-${m.as}` : '–'}</span><span class="${aw ? 'w' : ''}">${esc(teamName(m.a))}</span><span class="meta">${esc(s?.norm || '')} · ${esc(seasonName(m.s))}${m.day ? ` · speeldag ${m.day}` : ''}${faseLabel(m) ? ` · <span class="tag">${esc(faseLabel(m))}</span>` : ''}${ffKind(m) === 'odd' ? ` · <span class="tag warn" title="De federatie rekent deze match als forfait (${esc(ffWho(m))}), maar de site toont de gespeelde score. Mogelijk wordt dit nog aangepast.">forfait? ⚠</span>` : (st => st.k === 'play' || st.k === 'plan' ? '' : ` · <span class="tag"${st.tip ? ` title="${esc(st.tip)}"` : ''}>${esc(st.t)}</span>`)(matchStatus(m))}${m.per && (m.per[4] || m.per[9]) ? ' · strafslagen' : m.per && (m.per[3] || m.per[8]) ? ' · verlenging' : ''}${extra ? ' · ' + extra : ''}</span></div>`;
 }
-function bindMatchRows(el) { $$('.mrow', el).forEach(r => { const go = () => openMatch(+r.dataset.m); r.onclick = go; r.onkeydown = e => { if (e.key === 'Enter') go(); }; }); }
+function bindMatchRows(el) { $$('.mrow', el).forEach(r => { const go = () => openMatch(+r.dataset.m); r.setAttribute('role', 'button'); r.onclick = go; r.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } }; }); }
 
 // ---------- end of season: official podium (federation prize list), knock-out phases, next season's series
 const PRIZE_TXT = { 1: 'Kampioen', 2: 'Tweede', 3: 'Derde', S: 'Topschutter', G: 'Beste keeper' };
@@ -650,6 +784,7 @@ function knockout(rm) {
   return { r1, fin, third, order: [win(fin), lose(fin), win(third), lose(third)] };
 }
 function seasonOpen(ms) { return ms.some(m => !m.pl && !m.ff && m.d >= today()); }
+const seasonIdOpen = s => D.matches.some(m => m.s === s && !m.pl && !m.ff && m.d >= today());  // a season (id) still has matches to play
 // end of season of one series (tournament): podium, final ranking where it can be determined, next season's series
 const _eos = new Map();
 function endOfSeason(tid) { const k = tid + '|' + F.ffField; if (!_eos.has(k)) _eos.set(k, endOfSeason0(tid)); return _eos.get(k); }  // results depend on the forfeit setting
@@ -753,7 +888,7 @@ V.klassement = async (el) => {
     const odd = rm.filter(m => ffKind(m) === 'odd');
     const oddNote = odd.length ? `<div class="ffnote">⚠ ${odd.length === 1 ? 'Deze reeks bevat een forfait' : `Deze reeks bevat ${odd.length} forfaits`} waarbij de site een gespeelde score toont. ${F.ffField ? 'Hier geteld met de <b>gespeelde score</b>.' : 'Hier geteld als <b>forfait</b>, zoals in het officiële klassement.'}<ul>${odd.map(m => `<li><a href="#klassement" data-m="${m.id}">${dstr(m.d)} ${esc(teamName(m.h))} – ${esc(teamName(m.a))}: ${m.hs}-${m.as}</a>, forfait ${esc(ffWho(m))} <span class="muted">(<code>${ffField(m)}</code>)</span></li>`).join('')}</ul></div>` : '';
     const left = rm.filter(m => !m.pl && m.d >= today()).length, nores = rm.filter(m => !m.pl && m.d < today()).length;
-    parts.push(`<div class="card"><h3>${esc(s?.norm || '')} · ${esc(seasonName(rm[0].s))}${r && r.name && r.name !== s?.name ? ` <small>${esc(r.name)}</small>` : ''}${rm[0].fase !== 'regulier' ? ` <span class="tag">${esc(faseName(rm[0].fase))}</span>` : ''} <small>${played(rm).length} gespeeld${left ? `, ${left} te spelen` : ''}${nores ? `, ${nores} zonder uitslag` : ''}</small></h3>${t.html}${oddNote}</div>`);
+    parts.push(`<div class="card"><h3>${esc(s?.norm || '')} · ${esc(seasonName(rm[0].s))}${r && r.name && r.name !== s?.name ? ` <small>${esc(r.name)}</small>` : ''}${rm[0].fase !== 'regulier' ? ` <span class="tag">${esc(faseName(rm[0].fase))}</span>` : ''} <small>${played(rm).length} gespeeld${left ? `, ${left} te spelen` : ''}${nores ? `, ${nores} zonder uitslag` : ''}</small></h3>${t.html}${oddNote}${KL_DEV[rid] && !analytic ? `<p class="note"><b>Volgorde wijkt af van de federatie.</b> ${esc(KL_DEV[rid])} <a href="methodologie.html#m-volgorde-bij-gelijke-punten">Methodologie</a></p>` : ''}</div>`);
   });
   const nOdd = ms.filter(m => ffKind(m) === 'odd').length;
   const ffTool = nOdd ? `<div class="tools"><label class="muted" for="ffmode">Forfaits met gespeelde score (${nOdd})</label><select id="ffmode"><option value="fed">tellen als forfait (zoals federatie)</option><option value="veld">tellen met gespeelde score</option></select></div>` : '';
@@ -771,13 +906,13 @@ V.klassement = async (el) => {
 
 V.matchen = async (el) => {
   // upcoming matches: the next one first; played matches: the most recent first
-  const t0 = today(), next = m => !m.pl && m.d >= t0;
+  const t0 = today(), next = m => (!m.pl || ffAhead(m)) && m.d >= t0;  // a forfeit registered ahead stays under the calendar, marked
   const ms = filtered();
   const up = ms.filter(next).sort((a, b) => a.d - b.d || a.tm.localeCompare(b.tm));
   const past = ms.filter(m => !next(m)).sort((a, b) => b.d - a.d || b.tm.localeCompare(a.tm));
   const st = sortState.matchen || (sortState.matchen = { page: 0, q: '', only: 'all' });
-  const q = st.q.toLowerCase();
-  const qOk = m => !q || teamName(m.h).toLowerCase().includes(q) || teamName(m.a).toLowerCase().includes(q);
+  const q = fold(st.q);
+  const qOk = m => !q || fold(teamName(m.h)).includes(q) || fold(teamName(m.a)).includes(q);
   const upQ = up.filter(qOk);
   // "all": the next 10 matches on top, then the results; the full calendar is under "Nog te spelen"
   const list = st.only === 'next' ? upQ : st.only === 'played' ? past.filter(m => m.pl && qOk(m)) : [...upQ.slice(0, 10), ...past.filter(qOk)];
@@ -787,17 +922,46 @@ V.matchen = async (el) => {
   <div class="card" style="padding:4px 8px">${shown.map((m, i) => { const lab = x => next(x) ? 'Nog te spelen · eerstvolgende eerst' : 'Gespeeld · meest recente eerst'; const g = lab(m); const pg = i ? lab(shown[i - 1]) : ''; return (g !== pg && st.only === 'all' ? `<h3 style="margin:10px 4px 4px;font-size:14px">${g}</h3>` : '') + matchRow(m); }).join('') || '<div class="empty">Geen matchen.</div>'}</div>
   ${pages > 1 ? `<div class="pager"><button class="btn" id="mp" ${st.page ? '' : 'disabled'}>Vorige</button><span class="muted">pagina ${st.page + 1} van ${pages}</span><button class="btn" id="mn" ${st.page < pages - 1 ? '' : 'disabled'}>Volgende</button></div>` : ''}`;
   $('#monly').value = st.only;
-  if ($('#mics')) $('#mics').onclick = () => downloadIcs(upQ);
+  if ($('#mics')) $('#mics').onclick = () => downloadIcs(upQ.filter(m => !m.ff));
   $('#mq').oninput = e => { st.q = e.target.value; st.page = 0; clearTimeout(st.t); st.t = setTimeout(() => { render(); requestAnimationFrame(() => { const i = $('#mq'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }); }, 250); };
   $('#monly').onchange = e => { st.only = e.target.value; st.page = 0; render(); };
   if ($('#mp')) { $('#mp').onclick = () => { st.page--; render(); }; $('#mn').onclick = () => { st.page++; render(); }; }
   bindMatchRows(el);
 };
 
+// attack against defence: goals for (x) and against (y) per match, with the averages of the selection
+function gfgaCard(tt) {
+  const rows = tt.filter(t => t.gp >= 3).map(t => ({ n: t.name, x: t.gf / t.gp, y: t.ga / t.gp, gp: t.gp }));
+  if (rows.length < 3) return '';
+  const gp = rows.reduce((a, r) => a + r.gp, 0), ax = rows.reduce((a, r) => a + r.x * r.gp, 0) / gp, ay = rows.reduce((a, r) => a + r.y * r.gp, 0) / gp;
+  const W = 640, H = 380, L = 44, R = 16, T = 14, B = 40;
+  const mxX = Math.max(...rows.map(r => r.x)) * 1.08, mxY = Math.max(...rows.map(r => r.y)) * 1.08;
+  const X = v => L + v / mxX * (W - L - R), Y = v => T + v / mxY * (H - T - B);  // y grows downwards: fewer goals against = higher
+  const tk = (mx) => { const st = mx > 8 ? 2 : 1; const a = []; for (let v = 0; v <= mx; v += st) a.push(v); return a; };
+  const grid = tk(mxX).map(v => `<line x1="${X(v)}" x2="${X(v)}" y1="${T}" y2="${H - B}" stroke="var(--line)"/><text x="${X(v)}" y="${H - B + 14}" text-anchor="middle">${v}</text>`).join('')
+    + tk(mxY).map(v => `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${L - 6}" y="${Y(v) + 4}" text-anchor="end">${v}</text>`).join('');
+  const avg = `<line x1="${X(ax)}" x2="${X(ax)}" y1="${T}" y2="${H - B}" stroke="var(--mute)" stroke-dasharray="4 4"/><line x1="${L}" x2="${W - R}" y1="${Y(ay)}" y2="${Y(ay)}" stroke="var(--mute)" stroke-dasharray="4 4"/>`;
+  const lbl = rows.length <= 12;
+  // labels: try right, left, then a little lower/higher, so they overlap neither other labels nor points
+  const pts = rows.map(r => [X(r.x), Y(r.y)]), boxes = [], cw = 5.6;
+  const hit = (b1) => boxes.some(b2 => b1.x1 < b2.x2 && b2.x1 < b1.x2 && b1.y1 < b2.y2 && b2.y1 < b1.y2) || pts.some(([px, py]) => px > b1.x1 - 4 && px < b1.x2 + 4 && py > b1.y1 - 4 && py < b1.y2 + 4);
+  const place = (cx, cy, txt) => { const w = txt.length * cw;
+    for (const dy of [0, 12, -12, 24, -24, 36, -36]) for (const side of [1, -1]) { const x1 = side > 0 ? cx + 9 : cx - 9 - w, b1 = { x1, x2: x1 + w, y1: cy + dy - 8, y2: cy + dy + 3 };
+      if (x1 < L || b1.x2 > W - R || b1.y1 < T || b1.y2 > H - B) continue; if (!hit(b1)) { boxes.push(b1); return { x: side > 0 ? cx + 9 : cx - 9, y: cy + dy + 1, a: side > 0 ? 'start' : 'end', dy }; } }
+    return null; };
+  const dots = [...rows].sort((a, b) => b.x - a.x).map(r => { const cx = X(r.x), cy = Y(r.y), t = `${r.n}: ${nl(r.x, 1)} voor, ${nl(r.y, 1)} tegen per match (${r.gp} M)`;
+    const nm = r.n.length > 24 ? r.n.slice(0, 23) + '…' : r.n, at = lbl ? place(cx, cy, nm) : null;
+    return `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="5" fill="var(--c1)" stroke="var(--panel)" stroke-width="2"/><circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="12" fill="transparent" tabindex="0" data-t="${esc(t)}"><title>${esc(t)}</title></circle>${at && at.dy ? `<line x1="${cx.toFixed(1)}" y1="${cy.toFixed(1)}" x2="${(at.x + (at.a === 'start' ? -2 : 2)).toFixed(1)}" y2="${(at.y - 3).toFixed(1)}" stroke="var(--mute)" stroke-width="1"/>` : ''}${at ? `<text x="${at.x.toFixed(1)}" y="${at.y.toFixed(1)}" text-anchor="${at.a}" class="lbl">${esc(nm)}</text>` : ''}`; }).join('');
+  const series = new Set(played(filtered()).map(m => serMap.get(m.t)?.norm)).size;
+  return `<div class="card"><h3>Aanval tegenover verdediging</h3>${cap('Elke ploeg is een punt: rechts = veel goals per match, hoger = weinig tegengoals per match. Rechtsboven combineert een sterke aanval met een sterke verdediging. De stippellijnen zijn de gemiddelden van de selectie (gewogen naar matchen).')}
+    <svg class="spark multi" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(rows.map(r => `${r.n}: ${nl(r.x, 1)} voor, ${nl(r.y, 1)} tegen`).join('; '))}">${grid}${avg}${dots}
+    <text x="${(L + W - R) / 2}" y="${H - 6}" text-anchor="middle">goals voor per match →</text><text x="12" y="${T + 6}" transform="rotate(90 12 ${T + 6})">tegengoals per match →</text></svg><p class="mtip" id="gtip" aria-live="polite"></p>
+    <p class="note">Ploegen met minstens 3 matchen in de selectie; forfaits tellen als 0-5 zoals in het klassement. ${series > 1 ? '<b>Je selectie bevat meerdere reeksen:</b> kies één reeks om ploegen van hetzelfde niveau te vergelijken. ' : ''}Waarden ook in de tabel hierboven (Voor/Tegen, "Per match").</p></div>`;
+}
 V.ploegen = async (el) => {
   const ms = filtered();
   const tt = teamTable(ms); const ev = teamEventStats(ms);
-  for (const t of tt) { const e = ev.get(t.name) || {}; Object.assign(t, { pen: e.pen || 0, pim: e.pim || 0, ppg: e.ppg || 0, drawn: e.drawn || 0, taken: e.taken || 0, ppga: e.ppga || 0, shg: e.shg || 0, sa: e.sa || 0, sv: e.sv || 0, evm: e.evm || 0, pseas: e.seas ? e.seas.size : 0 }); t.gd = t.gf - t.ga; t.ppp = t.drawn ? t.ppg / t.drawn : null; t.pkp = t.taken ? 1 - t.ppga / t.taken : null; t.ppm = t.gp ? t.pts / t.gp : 0; t.svp = t.sa ? t.sv / t.sa : null; t.sapm = e.svm ? t.sa / e.svm : null; t.nseas = t.seasons.size; t.ppct = t.gp ? t.pts / (2 * t.gp) : null; }
+  for (const t of tt) { const e = ev.get(t.name) || {}; Object.assign(t, { pen: e.pen || 0, pim: e.pim || 0, ppg: e.ppg || 0, drawn: e.drawn || 0, taken: e.taken || 0, ppga: e.ppga || 0, shg: e.shg || 0, sa: e.sa || 0, sv: e.sv || 0, evm: e.evm || 0, pseas: e.seas ? e.seas.size : 0 }); t.gd = t.gf - t.ga; t.ppp = t.drawn ? t.ppg / t.drawn : null; t.pkv = t.taken ? t.ppga / t.taken : null; t.ppm = t.gp ? t.pts / t.gp : 0; t.svp = t.sa ? t.sv / t.sa : null; t.sapm = e.svm ? t.sa / e.svm : null; t.nseas = t.seasons.size; t.ppct = t.gp ? t.pts / (2 * t.gp) : null; }
   const cols = relCols([
     { k: 'name', h: 'Ploeg', l: true, asc: true },
     { k: 'nseas', h: 'Seiz.', title: 'Aantal seizoenen in de selectie' },
@@ -805,10 +969,10 @@ V.ploegen = async (el) => {
     { k: 'gf', h: 'Voor', rel: 'pm' }, { k: 'ga', h: 'Tegen', asc: true, rel: 'pm' }, { k: 'gd', h: '+/-', rel: 'pm', f: r => (r.gd > 0 ? '+' : '') + r.gd },
     { k: 'pts', h: 'Pnt', b: true }, { k: 'ppm', h: 'Pnt/M', b: F.rel, f: r => nl(r.ppm, 2) },
     { k: 'ppct', h: 'Pnt %', title: 'Behaalde punten in procent van het maximum (2 per match)', f: r => r.ppct == null ? '–' : nl(r.ppct * 100, 0) + '%' },
-    { k: 'ppp', h: 'PP-goals/straf', title: 'Powerplaygoals per 2- of 5-minutenstraf van de tegenstander (geen percentage geslaagde powerplays: de bron geeft niet aan wanneer een straf eindigt)', f: r => r.ppp == null ? '–' : nl(r.ppp * 100, 0) + '%' },
-    { k: 'pkp', h: 'BP %', title: 'Boxplay: eigen straffen zonder tegengoal', f: r => r.pkp == null ? '–' : nl(r.pkp * 100, 0) + '%' },
-    { k: 'shg', h: 'SHG', title: 'Goals in ondertal', rel: 'pm' },
-    { k: 'pim', h: 'Strafmin.', asc: true, rel: 'pm' }, { k: 'svp', h: 'Redd. %', f: r => r.svp == null ? '–' : nl(r.svp * 100, 1) + '%' },
+    { k: 'ppp', h: 'PP-goals/straf', title: 'Eigen powerplaygoals per bankstraf van de tegenstander (2, 2+2, 5 min en matchstraffen; geen 10 min). Geen percentage geslaagde powerplays: de bron geeft niet aan wanneer een straf eindigt.', f: r => r.ppp == null ? '–' : nl(r.ppp, 2) },
+    { k: 'pkp', h: 'PP-tegengoals/straf', title: 'Powerplaygoals van de tegenstander per eigen bankstraf (lager = beter). Benadering, geen gemeten boxplaypercentage: een 2+2-straf telt als één straf maar kan twee tegengoals opleveren.', asc: true, v: r => r.pkv, f: r => r.pkv == null ? '–' : nl(r.pkv, 2) },
+    { k: 'shg', h: 'SHG', title: 'Goals in ondertal', rel: 'pm', den: 'evm' },
+    { k: 'pim', h: 'Strafmin.', asc: true, rel: 'pm', den: 'evm' }, { k: 'svp', h: 'Redd. %', f: r => r.svp == null ? '–' : nl(r.svp * 100, 1) + '%' },
     { k: 'sapm', h: 'Schoten tegen/M', asc: true, f: r => r.sapm == null ? '–' : nl(r.sapm, 1) },
   ]);
   const t = table('ploegen' + (F.rel ? 'R' : ''), cols, tt, { key: F.rel ? 'ppm' : 'pts', click: r => { F.teams.clear(); F.teams.add(r.name); W.team.summary(); onFilter(); } });
@@ -816,6 +980,7 @@ V.ploegen = async (el) => {
   const nSeas = new Set(played(ms).map(m => m.s)).size;
   const uneven = nSeas > 1 && tt.some(x => x.nseas < nSeas);
   el.innerHTML = covNote(ms, ['pen', 'sv']) + `<div class="tools">${relToggle()}<button class="btn" id="cp">Kopieer als CSV</button><span class="muted">Klik op een ploeg om de hele pagina op die ploeg te filteren. Dit is een analytische rangschikking over de hele selectie, geen officieel klassement (zie Klassement).</span></div>${uneven && !F.rel ? '<p class="note" style="margin:-4px 0 10px">Niet alle ploegen speelden elk seizoen van deze selectie (zie Seiz.). Kies "Per match" om eerlijk te vergelijken.</p>' : ''}<div class="card">${t.html}${REL_NOTE}</div>
+  ${gfgaCard(tt)}
   <div class="grid2"><div class="card"><h3>Goals per periode <small>voor (donker) en tegen (licht)${F.rel ? ', per match' : ''}</small></h3>${cap('Gescoorde (donker) en tegendoelpunten (licht) per ploeg; rechts de goals voor per periode.')}${bars(per.map(x => { const d = F.rel ? x.gp : 1; return { n: x.name, v: (x.per[0] + x.per[1] + x.per[2]) / d, v2: (x.pga[0] + x.pga[1] + x.pga[2]) / d, x, d, sub: ctx(x.gp, x.nseas, nSel) }; }), { fmt: (v, i) => [0, 1, 2].map(k => `${k + 1}e ${F.rel ? nl(i.x.per[k] / i.d, 2) : i.x.per[k]}`).join(' · ') })}</div>
   <div class="card"><h3>Strafminuten${F.rel ? ' per match' : ''}</h3>${cap('Strafminuten per ploeg, enkel uit matchen met strafregistratie (vanaf 2013-14).')}${bars([...tt].filter(x => x.evm).map(x => ({ n: x.name, v: F.rel ? x.pim / x.evm : x.pim, sub: ctx(x.evm, x.pseas, selSeasons(ms, true)) })).sort((a, b) => b.v - a.v), { fmt: v => F.rel ? nl(v, 1) : v })}</div></div>`;
   const fl = flowTable(ms); const hh = h2hBlock(ms);
@@ -910,18 +1075,18 @@ function h2hBlock(ms) {
 
 V.spelers = async (el) => {
   const st = sortState.sp || (sortState.sp = { q: '', min: F.rel ? 5 : 1 });
-  const ps = playerStats(filtered()).filter(p => p.gp >= st.min && (!st.q || p.name.toLowerCase().includes(st.q.toLowerCase()) || p.team.toLowerCase().includes(st.q.toLowerCase())) && (p.gp > p.gk || p.g || p.a || p.pen));
+  const ps = playerStats(filtered()).filter(p => p.gp >= st.min && (!st.q || fold(p.name).includes(fold(st.q)) || fold(p.team).includes(fold(st.q))) && (p.gp > p.gk || p.g || p.a || p.pen));
   ps.forEach((p, i) => p.i = i);
   const cols = relCols([
     { k: 'name', h: 'Speler', l: true, asc: true, f: r => `<b>${esc(r.name)}</b>` },
     { k: 'team', h: 'Ploeg', l: true, asc: true },
     { k: 'nseas', h: 'Seiz.', title: 'Aantal seizoenen in de selectie' },
     { k: 'gp', h: 'M' },
-    { k: 'part', h: 'Deelname', title: 'Matchen van de speler ÷ matchen van zijn ploeg(en) in de selectie', f: r => r.part == null ? '–' : nl(r.part * 100, 0) + '%' },
+    { k: 'part', h: 'Deelname', title: 'Geregistreerde deelname: matchen van de speler (opstelling of verslag) ÷ alle matchen van zijn ploeg(en) in de selectie', f: r => r.part == null ? '–' : nl(r.part * 100, 0) + '%' },
     { k: 'g', h: 'G', rel: 'pm' }, { k: 'a', h: 'A', rel: 'pm' }, { k: 'pts', h: 'Pnt', b: !F.rel, rel: 'pm' },
     ...(F.rel ? [] : [{ k: 'ppm', h: 'Pnt/M', f: r => nl(r.ppm, 2) }]),
-    { k: 'ppg', h: 'PPG', title: 'Goals in powerplay', rel: 'pm' }, { k: 'shg', h: 'SHG', title: 'Goals in ondertal', rel: 'pm' }, { k: 'gwg', h: 'GWG', title: 'Beslissende goal', rel: 'pm' },
-    { k: 'pen', h: 'Str.', rel: 'pm' }, { k: 'pim', h: 'PIM', title: 'Strafminuten (B2=2, P10=10, MP=25)', rel: 'pm' }, { k: 'mvp', h: 'MVP', rel: 'pm' },
+    { k: 'ppg', h: 'PPG', title: 'Goals in powerplay', rel: 'pm', den: 'codeM' }, { k: 'shg', h: 'SHG', title: 'Goals in ondertal', rel: 'pm', den: 'codeM' }, { k: 'gwg', h: 'GWG', title: 'Beslissende goal', rel: 'pm', den: 'gwgM' },
+    { k: 'pen', h: 'Str.', rel: 'pm', den: 'penM' }, { k: 'pim', h: 'PIM', title: 'Strafminuten (B2=2, P10=10, MP=25)', rel: 'pm', den: 'penM' }, { k: 'mvp', h: 'MVP', rel: 'pm', den: 'mvpM' },
   ]);
   if (F.rel) cols.find(c => c.k === 'pts').b = true;
   const t = table('spelers' + (F.rel ? 'R' : ''), cols, ps, { key: 'pts', click: r => openProfile(r.id) });
@@ -956,11 +1121,13 @@ V.keepers = async (el) => {
 V.straffen = async (el) => {
   const ms = played(filtered());
   const eds = new Map();
+  const perCode = new Map();  // per penalty code: who (players) and which teams
   const byType = new Map(), byReason = new Map(), byPer = [0, 0, 0, 0], buck = [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]];
   let n = 0, evm = 0;
   for (const m of ms) { const ev = D.ev.get(m.id); if (!ev) continue; let any = false;
     for (const e of ev) { if (e[1] !== 'P' || !teamOk(e[4])) continue; any = true; n++; const tk = e[8] + '|' + (editionFor(m.d)?.editie || ''); byType.set(tk, (byType.get(tk) || 0) + 1);
-      const ci = codeInfo(e[9], m.d); const key = e[9] || '?'; if (!byReason.has(key)) byReason.set(key, { n: 0, names: new Map(), rules: new Map() }); const br = byReason.get(key); br.n++; br.names.set(ci.name, (br.names.get(ci.name) || 0) + 1); if (ci.rule) br.rules.set(ci.ed, ci.rule); eds.set(ci.ed, (eds.get(ci.ed) || 0) + 1); if (e[2] >= 1 && e[2] <= 3) { byPer[e[2] - 1]++; buck[e[2] - 1][Math.min(3, Math.floor(e[3] / 300))]++; } else if (e[2] === 4) byPer[3]++; }
+      const ci = codeInfo(e[9], m.d); const key = e[9] || '?'; if (!byReason.has(key)) byReason.set(key, { n: 0, names: new Map(), rules: new Map() }); const br = byReason.get(key); br.n++; br.names.set(ci.name, (br.names.get(ci.name) || 0) + 1);
+      { const pc = perCode.get(key) || (perCode.set(key, { pl: new Map(), tm: new Map() }), perCode.get(key)); const tn = e[4] ? teamName(e[4]) : ''; if (tn) pc.tm.set(tn, (pc.tm.get(tn) || 0) + 1); if (e[5]) { const x = pc.pl.get(e[5]) || (pc.pl.set(e[5], { id: e[5], n: 0, pim: 0, teams: new Map() }), pc.pl.get(e[5])); x.n++; x.pim += penMin(e[8]); if (tn) x.teams.set(tn, (x.teams.get(tn) || 0) + 1); } } if (ci.rule) br.rules.set(ci.ed, ci.rule); eds.set(ci.ed, (eds.get(ci.ed) || 0) + 1); if (e[2] >= 1 && e[2] <= 3) { byPer[e[2] - 1]++; buck[e[2] - 1][Math.min(3, Math.floor(e[3] / 300))]++; } else if (e[2] === 4) byPer[3]++; }
     if (ev.length && D.penSeason.has(m.s)) evm++; }
   const ps = playerStats(ms).filter(p => p.pen).sort((a, b) => b.pim - a.pim || b.pen - a.pen);
   const tt = teamEventStats(ms);
@@ -968,19 +1135,58 @@ V.straffen = async (el) => {
   const teams = [...tt].filter(([k, o]) => (!F.teams.size || F.teams.has(k)) && o.evm).map(([k, o]) => ({ n: k, v: F.rel ? (o.evm ? o.pim / o.evm : 0) : o.pim, o, sub: ctx(o.evm, o.seas.size, nPen) })).sort((a, b) => b.v - a.v);
   const reasons = [...byReason].sort((a, b) => b[1].n - a[1].n).map(([k, r]) => ({ n: (/^\d+$/.test(k) ? k + ' ' : '') + [...r.names.keys()].join(' → '), v: r.n }));
   const multiEd = [...eds.keys()].filter(Boolean).length > 1;
-  const cols = [{ k: 'name', h: 'Speler', l: true, asc: true, f: r => `<b>${esc(r.name)}</b>` }, { k: 'team', h: 'Ploeg', l: true, asc: true }, { k: 'gp', h: 'M' }, { k: 'pen', h: 'Straffen', rel: 'pm' }, { k: 'pim', h: 'PIM', b: true, rel: 'pm' }, ...(F.rel ? [] : [{ k: 'ppm2', h: 'Straffen/M', v: r => r.gp ? r.pen / r.gp : 0, f: r => nl(r.gp ? r.pen / r.gp : 0, 2) }])];
+  const cols = [{ k: 'name', h: 'Speler', l: true, asc: true, f: r => `<b>${esc(r.name)}</b>` }, { k: 'team', h: 'Ploeg', l: true, asc: true }, { k: 'gp', h: 'M' }, { k: 'pen', h: 'Straffen', rel: 'pm', den: 'penM' }, { k: 'pim', h: 'PIM', b: true, rel: 'pm', den: 'penM' }, ...(F.rel ? [] : [{ k: 'ppm2', h: 'Straffen/M', title: 'Straffen per match met strafregistratie', v: r => r.penM ? r.pen / r.penM : null, f: r => r.penM ? nl(r.pen / r.penM, 2) : NA }])];
   const rcols = relCols(cols);
   const t = table('straffen' + (F.rel ? 'R' : ''), rcols, ps.filter(p => !F.rel || p.gp >= 5), { key: 'pim', click: r => openProfile(r.id), limit: 50 });
-  el.innerHTML = covNote(ms, ['pen']) + `<div class="kpis"><div class="kpi"><div class="num">${n}</div><div class="l">straffen in ${evm} matchen met strafregistratie</div></div><div class="kpi"><div class="num">${nl(evm ? n / evm : 0)}</div><div class="l">straffen per match</div></div>${(() => { const agg = new Map(); for (const [tk, v] of byType) { const [p, ed] = tk.split('|'); const lbl = penTypeName(p, toInt((RULES?.edities.find(x => x.editie === ed) || {}).geldig_vanaf || '0')); agg.set(lbl, (agg.get(lbl) || 0) + v); } return [...agg].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([k, v]) => `<div class="kpi"><div class="num">${v}</div><div class="l">${esc(k)}</div></div>`).join(''); })()}</div>
+  const PT = penTotals(ms);
+  if (!PT.matches) { el.innerHTML = covNote(ms, ['pen']) + '<div class="empty"><b>Straffen niet geregistreerd</b> in deze selectie. De federatie registreert straffen in de matchverslagen pas vanaf 2013-14: voor oudere matchen is het aantal onbekend, niet nul.</div>'; return; }
+  const codeSel = codeCard(perCode, byReason, PT, tt);
+  el.innerHTML = covNote(ms, ['pen']) + `<div class="kpis"><div class="kpi"><div class="num">${fmtInt(PT.n)}</div><div class="l">straffen in ${fmtInt(PT.matches)} matchen met strafregistratie</div></div><div class="kpi"><div class="num">${nl(PT.n / PT.matches)}</div><div class="l">straffen per match</div></div>${(() => { const agg = new Map(); for (const [tk, v] of byType) { const [p, ed] = tk.split('|'); const lbl = penTypeName(p, toInt((RULES?.edities.find(x => x.editie === ed) || {}).geldig_vanaf || '0')); agg.set(lbl, (agg.get(lbl) || 0) + v); } return [...agg].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([k, v]) => `<div class="kpi"><div class="num">${v}</div><div class="l">${esc(k)}</div></div>`).join(''); })()}</div>
   ${multiEd ? `<div class="cov" role="note"><b>Je selectie loopt over meerdere IFF-spelregeledities (${[...eds.keys()].filter(Boolean).sort().join(', ')})</b><ul><li>Elke straf staat onder de officiële naam van de editie die gold op de matchdatum. Waar een code van naam veranderde, staat "oud → nieuw".</li><li>Sommige codes kregen een andere betekenis (bv. 302 was "Match penalty 2" en is sinds juli 2022 "Match penalty"). Zie Spelregeledities onderaan.</li></ul></div>` : ''}
   <div class="grid2"><div class="card"><h3>Soort fout <small>officiële IFF-benaming</small></h3>${cap('Hoe vaak elke strafcode voorkwam, met de naam uit de IFF-spelregels die gold op de matchdatum, en het aandeel in alle straffen.')}${bars(reasons, { fmt: v => `${v} (${pct(v, n)})` })}</div>
+  ${codeSel.html}
+  ${penEvoCard(ms)}
   <div class="card"><h3>Strafminuten per ploeg${F.rel ? ' <small>per match met verslag</small>' : ''}</h3>${cap('Strafminuten per ploeg. Onder de naam: matchen met strafregistratie en in hoeveel van de seizoenen van de selectie de ploeg meedeed. Vergelijk bij ongelijke aantallen best "per match".')}${bars(teams, { fmt: (v, i) => F.rel ? `${nl(v, 1)} min/M` : `${v} min · ${i.o.pen}×` })}</div>
-  <div class="card"><h3>Wanneer vallen de straffen?</h3>${cap('Aantal straffen per blok van 5 minuten in elke periode.')}${n ? hist([0, 1, 2].map(p => ({ label: `${p + 1}e periode`, cells: buck[p].map((v, i) => ({ l: i < 3 ? `${p + 1}.${i * 5}` : `${p + 1}.15+`, v })) }))) + `<p class="note">Per periode: ${byPer.slice(0, 3).map((v, i) => `${i + 1}e ${v}`).join(' · ')}.</p>` : '<p class="muted">Geen straffen.</p>'}</div>
+  <div class="card"><h3>Wanneer vallen de straffen?</h3>${cap('Aantal straffen per blok van 5 minuten in elke periode.')}${n ? hist([0, 1, 2].map(p => ({ label: `${p + 1}e periode`, cells: buck[p].map((v, i) => ({ l: i < 3 ? `${p + 1}.${i * 5}` : `${p + 1}.15+`, v })) }))) + `<p class="note">Per periode: ${PT.per.slice(0, 3).map((v, i) => `${i + 1}e ${fmtInt(v)}`).join(' · ')}${PT.per[3] ? ` · verlenging ${PT.per[3]}` : ''}${PT.per[4] ? ` · zonder tijdstip ${PT.per[4]}` : ''} (samen ${fmtInt(PT.n)}).</p>` : '<p class="muted">Geen straffen.</p>'}</div>
   <div class="card"><h3>Meest bestrafte spelers${F.rel ? ' <small>per match, min. 5 matchen</small>' : ''}</h3>${cap('Spelers gerangschikt op strafminuten (PIM). Klik voor het spelersprofiel.')}${t.html}</div></div>
   ${rulesCard(byReason, eds)}`;
   el.insertAdjacentHTML('afterbegin', `<div class="tools">${relToggle()}</div>`);
-  t.bind(el); bindRel(el);
+  t.bind(el); bindRel(el); codeSel.bind(el); bindPenEvo(el);
 };
+// per penalty code: who got it (players) and which teams have the largest share. Teams also per 10 matches with
+// penalty registration (more matches = more penalties) and relative to their own penalties
+function codeCard(perCode, byReason, PT, tt) {
+  const codes = [...byReason].sort((a, b) => b[1].n - a[1].n);
+  if (!codes.length) return { html: '', bind: () => {} };
+  const st = sortState.penCode || (sortState.penCode = { c: null });
+  if (!perCode.has(st.c)) st.c = codes[0][0];
+  const label = k => (/^\d+$/.test(k) ? k + ' ' : k === '?' ? '' : k + ' ') + [...byReason.get(k).names.keys()].join(' → ');
+  const pc = perCode.get(st.c), tot = byReason.get(st.c).n;
+  const teams = [...pc.tm].map(([n, v]) => { const o = tt.get(n) || {}; const all = o.pen || 0;
+    return { n, v, sh: v / tot, per10: o.evm ? v / o.evm * 10 : null, evm: o.evm || 0, own: all ? v / all : null, idx: all ? (v / all) / (tot / PT.n) : null }; });
+  const pls = [...pc.pl.values()].map(x => ({ ...x, name: playerName(x.id), team: [...x.teams].sort((a, b) => b[1] - a[1]).map(t => t[0]).join(', '), sh: x.n / tot }));
+  const noTeam = tot - teams.reduce((a, t) => a + t.v, 0), noPlayer = tot - pls.reduce((a, p) => a + p.n, 0);
+  const tp = table('codeP', [
+    { k: 'name', h: 'Speler', l: true, asc: true, f: r => `<b>${esc(r.name)}</b>` }, { k: 'team', h: 'Ploeg', l: true, asc: true, m: false },
+    { k: 'n', h: 'Aantal', b: true }, { k: 'sh', h: 'Aandeel', title: 'Aandeel van de speler in alle straffen met deze code in de selectie', f: r => nl(r.n / tot * 100, 1) + '%' },
+    { k: 'pim', h: 'Strafmin.', m: false }], pls, { key: 'n', click: r => openProfile(r.id), limit: 15 });
+  const tq = table('codeT', [
+    { k: 'n', h: 'Ploeg', l: true, asc: true, f: r => `<b>${esc(r.n)}</b>` }, { k: 'v', h: 'Aantal', b: true },
+    { k: 'sh', h: 'Aandeel', title: 'Aandeel van de ploeg in alle straffen met deze code in de selectie', f: r => pct(r.v, tot) },
+    { k: 'per10', h: 'Per 10 M', title: 'Straffen met deze code per 10 matchen met strafregistratie van de ploeg (eerlijker bij ongelijke aantallen matchen)', v: r => r.per10, f: r => r.per10 == null ? '–' : nl(r.per10, 1) },
+    { k: 'own', h: 'Van eigen straffen', title: 'Welk deel van alle straffen van de ploeg deze code heeft', m: false, v: r => r.own, f: r => r.own == null ? '–' : nl(r.own * 100, 0) + '%' },
+    { k: 'idx', h: 'Relatief', title: 'Deel van de eigen straffen met deze code, gedeeld door hetzelfde deel over alle ploegen. Boven 1,0: deze fout komt bij de ploeg verhoudingsgewijs vaker voor dan gemiddeld. Bij weinig straffen weinig betekenisvol.', m: false, v: r => r.idx, f: r => r.idx == null ? '–' : nl(r.idx, 2) }],
+    teams, { key: 'v', limit: 15 });
+  const opts = codes.map(([k, r]) => `<option value="${esc(k)}">${esc(label(k))} (${fmtInt(r.n)})</option>`).join('');
+  return {
+    html: `<div class="card full"><h3>Per soort fout: wie en welke ploeg</h3>${cap('Kies een strafcode: wie kreeg die straf het vaakst en welke ploegen hebben het grootste aandeel. "Per 10 M" en "Relatief" corrigeren voor het aantal matchen en straffen van een ploeg.')}
+      <div class="tools"><label class="muted" for="pcode">Strafcode</label><select id="pcode">${opts}</select><span class="muted">${fmtInt(tot)} straffen (${pct(tot, PT.n)} van alle straffen in de selectie)</span></div>
+      <div class="grid2" style="margin:0"><div><h4>Spelers</h4>${tp.html}</div><div><h4>Ploegen</h4>${tq.html}</div></div>
+      ${noTeam || noPlayer ? `<p class="note">${noPlayer ? `${noPlayer} straf(fen) zonder speler (bv. bankstraf of niet ingevuld). ` : ''}${noTeam ? `${noTeam} zonder ploeg.` : ''}</p>` : ''}
+      <p class="note">Beschrijvend: aantallen uit de matchverslagen, geen oordeel over spelers of ploegen. Een code kan per spelregeleditie een andere betekenis hebben (zie onderaan).</p></div>`,
+    bind: el => { tp.bind(el); tq.bind(el); const sel = $('#pcode', el); if (sel) { sel.value = st.c; sel.onchange = e => { st.c = e.target.value; render(); }; } },
+  };
+}
 
 // ---------- clubs: all teams of one club (the team filter is ignored here)
 V.clubs = async (el) => {
@@ -1059,14 +1265,14 @@ V.clubs = async (el) => {
 // ---------- refereeing: penalty patterns for the referee committee
 V.arbitrage = async (el) => {
   const all = played(filtered());
-  const ms = all.filter(m => !m.ff && D.penSeason.has(m.s) && (D.ev.get(m.id) || []).length);
+  const ms = all.filter(m => D.penSeason.has(m.s) && (D.ev.get(m.id) || []).length);  // same base as penTotals (all penalties of both teams)
   if (!ms.length) { el.innerHTML = covNote(all, ['pen']) + '<div class="empty">Geen matchen met strafregistratie in deze selectie (straffen staan in de verslagen vanaf 2013-14).</div>'; return; }
   let n = 0, home = 0, zero = 0, heavy = 0, ppg = 0, bench = 0;
   const S = new Map(), RF = new Map(), code = new Map(), codeS = new Map(), top = [];
   for (const m of ms) {
     const ev = D.ev.get(m.id), pens = ev.filter(e => e[1] === 'P');
     const h = pens.filter(e => e[4] === m.h).length, a = pens.filter(e => e[4] === m.a).length;
-    const pp = ev.filter(e => e[1] === 'G' && hasCode(e[9], 'PP')).length, b = pens.filter(e => !String(e[8]).startsWith('P10')).length;
+    const pp = ev.filter(e => e[1] === 'G' && hasCode(e[9], 'PP')).length, b = pens.filter(e => isBench(e[8])).length;
     n += pens.length; home += h; ppg += pp; bench += b; if (!pens.length) zero++;
     const o = S.get(m.s) || (S.set(m.s, { s: m.s, season: seasonName(m.s), d: m.d, m: 0, n: 0, h: 0, a: 0, b2: 0, b5: 0, p10: 0, mp: 0, ppg: 0, bench: 0, zero: 0 }), S.get(m.s));
     o.m++; o.n += pens.length; o.h += h; o.a += a; o.ppg += pp; o.bench += b; if (!pens.length) o.zero++; if (m.d < o.d) o.d = m.d;
@@ -1099,7 +1305,7 @@ V.arbitrage = async (el) => {
     { k: 'pp', h: 'PP-goals/straf', title: 'Powerplaygoals per 2- of 5-minutenstraf (geen percentage geslaagde powerplays)', v: r => r.bench ? r.ppg / r.bench : null, f: r => r.bench ? nl(r.ppg / r.bench, 2) : '–' },
   ], [...S.values()], { key: 'season', limit: 40, stack: false });
   el.innerHTML = covNote(all, ['pen']) + `<div class="kpis">
-    <div class="kpi"><div class="num">${nl(n / ms.length, 2)}</div><div class="l">straffen per match (${ms.length} matchen)</div></div>
+    <div class="kpi"><div class="num">${nl(n / ms.length, 2)}</div><div class="l">straffen per match (${fmtInt(ms.length)} matchen met strafregistratie)</div></div>
     <div class="kpi"><div class="num">${pct(zero, ms.length)}</div><div class="l">matchen zonder straf</div></div>
     <div class="kpi"><div class="num">${pct(home, n)}</div><div class="l">van de straffen voor de thuisploeg</div></div>
     <div class="kpi"><div class="num">${pct(heavy, n)}</div><div class="l">zwaarder dan 2 minuten</div></div>
@@ -1108,7 +1314,7 @@ V.arbitrage = async (el) => {
   <div class="grid2">
     <div class="card"><h3>Straffen per match, per seizoen</h3>${cap('Gemiddeld aantal straffen per match: donker voor de thuisploeg, licht voor de uitploeg. Onder het seizoen: aantal matchen en de IFF-spelregeleditie.')}${bars(seasonsAsc.map(s => { const o = S.get(s); return { n: seasonName(s), v: o.h / o.m, v2: o.a / o.m, o, sub: `${o.m} M · editie ${editionFor(o.d)?.editie || '?'}` }; }), { fmt: (v, i) => `${nl(i.o.n / i.o.m, 2)} · ${pct(i.o.h, i.o.n)} thuis`, top: 99 })}</div>
     <div class="card"><h3>Straffen naar stand</h3>${cap(`Straffen per 60 minuten speeltijd, naargelang de ploeg voor of achter stond op het moment van de straf${F.teams.size ? ' (enkel straffen van de gekozen ploeg)' : ''}.`)}${st.n ? bars(STATES.map((l, i) => ({ n: l, v: st.time[i] ? st.pen[i] / (st.time[i] / 3600) : 0, sub: `${st.pen[i]} straffen · ${nl(st.time[i] / 3600, 0)} u` })), { fmt: v => nl(v, 2) + '/60′' }) + `<p class="note">Enkel reguliere speeltijd, in ${st.n} matchen waarvan de goals met tijdstip volledig zijn. Speeltijd per stand berekend uit de tijdstippen van de goals; de periodeduur per reeks is afgeleid uit de verslagen.</p>` : '<p class="muted">Geen matchen met volledige tijdstippen.</p>'}</div>
-    <div class="card"><h3>Aangeduide scheidsrechtersclub</h3>${cap('Straffen per match volgens de club die de federatie aanduidde om te fluiten (gegevens sinds 2022-23, clubs met minstens 10 matchen). Donker = straffen thuisploeg, licht = uitploeg.')}${refs.length ? bars(refs.map(r => ({ n: r.n, v: r.h / r.m, v2: (r.p - r.h) / r.m, r, sub: `${r.m} M · ${pct(r.h, r.p)} thuis` })), { fmt: (v, i) => nl(i.r.p / i.r.m, 2) }) + `<p class="note">${refMatches} van de ${ms.length} matchen hebben een aangeduide club. Verschillen hangen sterk af van welke reeksen en ploegen een club fluit: vergelijk best binnen één reeks. RDG = de scheidsrechtersgroep van de federatie. Namen van individuele scheidsrechters worden niet bewaard of getoond.</p>` : '<p class="muted">Geen aangeduide scheidsrechtersclubs in deze selectie (dat veld bestaat sinds 2022-23).</p>'}</div>
+    <div class="card"><h3>Aangeduide scheidsrechtersclub</h3>${cap('Straffen per match volgens de club die de federatie aanduidde om te fluiten (gegevens sinds 2022-23, clubs met minstens 10 matchen). Donker = straffen thuisploeg, licht = uitploeg.')}${refs.length ? bars(refs.map(r => ({ n: r.n, v: r.h / r.m, v2: (r.p - r.h) / r.m, r, sub: `${r.m} M · ${pct(r.h, r.p)} thuis` })), { fmt: (v, i) => nl(i.r.p / i.r.m, 2) }) + `<p class="note">${refMatches} van de ${ms.length} matchen hebben een aangeduide club. Verschillen hangen sterk af van welke reeksen en ploegen een club fluit: vergelijk best binnen één reeks. RDG = de scheidsrechtersgroep van de federatie. De aangeduide club is niet noodzakelijk de club van wie effectief floot; de scheidsrechters zelf staan per match en in het tabblad Scheidsrechters.</p>` : '<p class="muted">Geen aangeduide scheidsrechtersclubs in deze selectie (dat veld bestaat sinds 2022-23).</p>'}</div>
     <div class="card"><h3>Matchen met de meeste straffen</h3>${cap('De matchen in de selectie met het hoogste aantal straffen. Klik voor het verslag.')}${top.sort((a, b) => b.k - a.k).slice(0, 8).map(x => matchRow(x.m, `<b>${x.k} straffen</b>${x.m.ref ? ` · ${esc(x.m.ref)}` : ''}`)).join('')}</div>
   </div>
   <div class="card"><h3>Per seizoen in detail</h3>${cap('Straffen per match naar soort, aandeel matchen zonder straf, aandeel voor de thuisploeg en powerplaygoals per bankstraf.')}${sTab.html}<p class="note">Zware bankstraf: 5 minuten tot juni 2022, daarna 2+2 minuten. Matchstraf per 100 matchen.</p></div>
@@ -1160,7 +1366,7 @@ V.speler = async (el) => {
   for (const m of mine) for (const e of D.ev.get(m.id) || []) { if (e[1] !== 'G') continue; if (e[5] === pid && e[6]) byP.set(e[6], (byP.get(e[6]) || 0) + 1); if (e[6] === pid && e[5]) toP.set(e[5], (toP.get(e[5]) || 0) + 1); }
   const partners = (M, title, capt) => M.size ? `<h3 style="margin-top:16px">${title}</h3>${cap(capt)}${bars([...M].sort((a, b) => b[1] - a[1]).map(([p, v]) => ({ n: playerName(p), v })), { top: 6 })}` : '';
   // game log
-  const log = [...mine].sort((a, b) => b.d - a.d).map(m => { const lu = (D.lu.get(m.id) || []).find(l => l[2] === pid); const ev = D.ev.get(m.id) || []; const evGoals = ev.some(e => e[1] === 'G'); const team = (lu && lu[1]) || (ev.find(e => (e[5] === pid || e[6] === pid) && e[4]) || [])[4] || 0; const g = evGoals ? ev.filter(e => e[1] === 'G' && e[5] === pid).length : (lu ? lu[4] : 0); const a = evGoals ? ev.filter(e => (e[1] === 'G' && e[6] === pid) || (e[1] === 'A' && e[5] === pid)).length : (lu ? lu[5] : 0); const pens = ev.filter(e => e[1] === 'P' && e[5] === pid); const my = team === m.h ? m.hs : m.as, op = team === m.h ? m.as : m.hs; return { m, team, opp: !team ? null : team === m.h ? m.a : m.h, res: !team ? '' : my > op ? 'W' : my < op ? 'L' : 'D', score: team ? `${my}-${op}` : `${m.hs}-${m.as}`, g, a, pim: pens.reduce((s, e) => s + penMin(e[8]), 0), sv: lu && lu[6] ? lu[7] : null, ga: lu && lu[6] ? lu[8] : null, mvp: lu && lu[9] }; });
+  const log = [...mine].sort((a, b) => b.d - a.d).map(m => { const lu = (D.lu.get(m.id) || []).find(l => l[2] === pid); const ev = D.ev.get(m.id) || []; const evGoals = ev.some(e => e[1] === 'G'); const team = (lu && lu[1]) || (ev.find(e => (e[5] === pid || e[6] === pid) && e[4]) || [])[4] || 0; const g = evGoals ? ev.filter(e => e[1] === 'G' && e[5] === pid).length : (lu ? lu[4] : 0); const a = evGoals ? ev.filter(e => (e[1] === 'G' && e[6] === pid) || (e[1] === 'A' && e[5] === pid)).length : (lu ? lu[5] : 0); const pens = ev.filter(e => e[1] === 'P' && e[5] === pid); const my = team === m.h ? m.hs : m.as, op = team === m.h ? m.as : m.hs; return { m, team, opp: !team ? null : team === m.h ? m.a : m.h, res: !team ? '' : my > op ? 'W' : my < op ? 'L' : 'D', score: team ? `${my}-${op}` : `${m.hs}-${m.as}`, g, a, pim: D.penSeason.has(m.s) && ev.length ? pens.reduce((s, e) => s + penMin(e[8]), 0) : null, sv: lu && lu[6] && hasSv(m.id) ? lu[7] : null, ga: lu && lu[6] ? lu[8] : null, mvp: lu && lu[9] }; });
   // goal timing
   const buck = [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]; let gt = 0; const kinds = new Map();
   for (const m of mine) for (const e of D.ev.get(m.id) || []) { if (e[1] === 'G' && e[5] === pid && e[2] >= 1 && e[2] <= 3) { buck[e[2] - 1][Math.min(3, Math.floor(e[3] / 300))]++; gt++; } if (e[1] === 'P' && e[5] === pid) { const rn = offence(e[9], m.d); kinds.set(rn, (kinds.get(rn) || 0) + 1); } }
@@ -1171,7 +1377,7 @@ V.speler = async (el) => {
   const glog = table('gamelog', [
     { k: 'd', h: 'Datum', l: true, v: r => r.m.d, f: r => dstr(r.m.d) }, { k: 'opp', h: 'Tegen', l: true, v: r => r.opp ? teamName(r.opp) : '', f: r => r.opp ? esc(teamName(r.opp)) : `<span class="muted">${esc(teamName(r.m.h))} – ${esc(teamName(r.m.a))}</span>` },
     { k: 'res', h: 'Uitslag', v: r => r.res, f: r => `${r.res ? resPill(r.res) : ''} ${esc(r.score)}` },
-    ...(isGk ? [{ k: 'sv', h: 'Redd.' }, { k: 'ga', h: 'Tegen' }] : [{ k: 'g', h: 'G' }, { k: 'a', h: 'A' }]), { k: 'pim', h: 'PIM' },
+    ...(isGk ? [{ k: 'sv', h: 'Redd.', f: r => r.sv == null ? NA : r.sv }, { k: 'ga', h: 'Tegen', f: r => r.ga == null ? NA : r.ga }] : [{ k: 'g', h: 'G' }, { k: 'a', h: 'A' }]), { k: 'pim', h: 'PIM', f: r => r.pim == null ? NA : r.pim },
     { k: 'mvp', h: 'MVP', f: r => r.mvp ? '★' : '' },
   ], log, { key: 'd', limit: 25, click: r => openMatch(r.m.id), stack: false });
   const name = playerName(pid);
@@ -1210,7 +1416,7 @@ V.speler = async (el) => {
   <div class="card"><h3>Matchlog <small>klik voor het verslag</small></h3>${cap('Alle matchen van de speler, de meest recente eerst.')}${glog.html}</div>`;
   career.bind(el); glog.bind(el); oppT.bind(el); bindProfileSearch(el, st);
   { const cq = $('#cq', el), cres = $('#cres', el), idx = Object.entries(D.players).filter(([id]) => +id > 0);
-    cq.oninput = () => { const t = cq.value.trim().toLowerCase(); if (t.length < 2) { cres.innerHTML = ''; return; } const hits = idx.filter(([, v]) => v[0].toLowerCase().includes(t)).slice(0, 10);
+    cq.oninput = () => { const t = fold(cq.value.trim()); if (t.length < 2) { cres.innerHTML = ''; return; } const hits = idx.filter(([, v]) => fold(v[0]).includes(t)).slice(0, 10);
       cres.innerHTML = hits.map(([id, v]) => `<button class="btn" style="margin:3px" data-c="${esc(id)}">${esc(v[0])}</button>`).join('') || '<p class="muted">Geen speler gevonden.</p>';
       $$('[data-c]', cres).forEach(b => b.onclick = () => { st.cmp = [...new Set([...(st.cmp || []), +b.dataset.c])].slice(0, 4); render(); }); };
     $$('[data-rm]', el).forEach(b => b.onclick = () => { st.cmp = (st.cmp || []).filter(x => x !== +b.dataset.rm); render(); }); }
@@ -1218,12 +1424,52 @@ V.speler = async (el) => {
 function bindProfileSearch(el, st) {
   const q = $('#pq', el), res = $('#pres', el);
   const idx = Object.entries(D.players);
-  const run = () => { st.q = q.value; const t = q.value.trim().toLowerCase(); if (t.length < 2) { res.innerHTML = ''; return; }
-    const hits = idx.filter(([, v]) => v[0].toLowerCase().includes(t)).slice(0, 12);
+  const run = () => { st.q = q.value; const t = fold(q.value.trim()); if (t.length < 2) { res.innerHTML = ''; return; }
+    const hits = idx.filter(([, v]) => fold(v[0]).includes(t)).slice(0, 12);
     res.innerHTML = hits.length ? `<div class="card" style="padding:6px">${hits.map(([id, v]) => `<button class="btn" style="margin:3px" data-p="${esc(id)}">${esc(v[0])}</button>`).join('')}</div>` : '<p class="muted">Geen speler gevonden.</p>';
     $$('[data-p]', res).forEach(b => b.onclick = () => { st.q = ''; openProfile(+b.dataset.p); }); };
   q.oninput = run; run();
   $('#pall', el).onchange = e => { st.all = e.target.checked; render(); };
+}
+// ---------- one search box for the whole site: players, referees, teams, clubs (accents and case ignored)
+function globalSearch() {
+  const q = $('#gq'), res = $('#gres'); if (!q) return;
+  let idx = null, items = [], sel = -1;
+  const build = () => {
+    const last = new Map();  // player -> most recent team in the loaded seasons (context in the results)
+    for (const m of [...D.matches].sort((a, b) => a.d - b.d)) for (const l of D.lu.get(m.id) || []) last.set(l[2], { t: teamName(l[1]), s: m.s });
+    const refs = new Set(); for (const ids of D.rf.values()) for (const i of ids) refs.add(i);
+    const teams = new Map(); for (const m of D.matches) for (const t of [m.h, m.a]) { const n = teamName(t); const o = teams.get(n); if (!o || m.d > o.d) teams.set(n, { d: m.d, ser: serMap.get(m.t)?.norm || '', s: m.s }); }
+    idx = [];
+    for (const [k, v] of Object.entries(D.players)) { const id = +k; if (id <= 0) continue; const L = last.get(id);
+      idx.push({ k: 'Spelers', n: v[0], sub: L ? `${L.t} · ${seasonName(L.s)}` : '', go: () => openProfile(id) });
+      if (refs.has(id)) idx.push({ k: 'Scheidsrechters', n: v[0], sub: 'scheidsrechtersprofiel', go: () => { refId = id; duoId = null; if (location.hash.split('?')[0] !== '#scheidsrechters') location.hash = 'scheidsrechters'; else render(); } }); }
+    for (const [n, o] of teams) idx.push({ k: 'Ploegen', n, sub: `${o.ser} · ${seasonName(o.s)}`, go: () => { F.teams.clear(); F.teams.add(n); W.team.summary(); if (location.hash.split('?')[0] !== '#ploegen') { location.hash = 'ploegen'; onFilter(); } else onFilter(); } });
+    for (const [cid, n] of Object.entries(D.meta.clubs || {})) idx.push({ k: 'Clubs', n, sub: '', go: () => { (sortState.club || (sortState.club = {})).id = +cid; store.set('club', +cid); if (F.teams.size) { F.teams.clear(); W.team.summary(); } if (location.hash.split('?')[0] !== '#clubs') location.hash = 'clubs'; else render(); } });
+    for (const o of idx) o.f = fold(o.n);
+  };
+  const close = () => { res.classList.remove('open'); q.setAttribute('aria-expanded', 'false'); sel = -1; };
+  const draw = () => {
+    const t = fold(q.value.trim()); if (t.length < 2) { close(); return; }
+    if (!idx) build();
+    const order = ['Ploegen', 'Clubs', 'Spelers', 'Scheidsrechters'];
+    const hits = idx.filter(o => o.f.includes(t)).sort((a, b) => order.indexOf(a.k) - order.indexOf(b.k) || (b.f.startsWith(t) - a.f.startsWith(t)) || a.n.localeCompare(b.n, 'nl'));
+    const per = new Map(); items = hits.filter(o => { const c = per.get(o.k) || 0; per.set(o.k, c + 1); return c < 6; });
+    let last = null;
+    res.innerHTML = items.length ? items.map((o, i) => { const g = o.k !== last ? `<div class="g">${esc(o.k)}</div>` : ''; last = o.k; return `${g}<button type="button" role="option" data-i="${i}" aria-selected="${i === sel}">${esc(o.n)}${o.sub ? `<small>${esc(o.sub)}</small>` : ''}</button>`; }).join('') : '<p class="muted" style="padding:8px 12px;margin:0">Niets gevonden.</p>';
+    $$('button', res).forEach(b => b.onclick = () => go(+b.dataset.i));
+    res.classList.add('open'); q.setAttribute('aria-expanded', 'true');
+  };
+  const go = i => { const o = items[i]; if (!o) return; close(); q.value = ''; q.blur(); o.go(); };
+  q.oninput = () => { sel = -1; draw(); };
+  q.onfocus = () => { if (q.value.trim().length >= 2) draw(); };
+  q.onkeydown = e => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (!items.length) return; sel = (sel + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length; $$('button', res).forEach((b, i) => b.setAttribute('aria-selected', String(i === sel))); $$('button', res)[sel]?.scrollIntoView({ block: 'nearest' }); }
+    else if (e.key === 'Enter') { e.preventDefault(); go(sel >= 0 ? sel : 0); }
+    else if (e.key === 'Escape') close();
+  };
+  document.addEventListener('click', e => { if (!e.target.closest('.gs')) close(); });
+  addEventListener('fb:seasonloaded', () => { idx = null; });  // more seasons loaded: better context
 }
 function openProfile(id) { profileId = id; store.set('profile', id); if (location.hash !== '#speler') location.hash = 'speler'; else render(); }
 
@@ -1264,7 +1510,7 @@ function openMatch(id) {
     return `<p class="note">Oud matchverslag: geen tijdstippen. De ploeg van een speler is afgeleid uit de matchen die hij speelde.</p><div class="grid2" style="margin-top:8px">${col(m.h, teamName(m.h))}${col(m.a, teamName(m.a))}${col(null, 'Ploeg onbekend')}</div>`;
   };
   const lineup = side => { const rows = lu.filter(l => side == null ? l[1] !== m.h && l[1] !== m.a : l[1] === side).sort((x, y) => y[6] - x[6] || (y[4] + y[5]) - (x[4] + x[5]) || x[3] - y[3]); return rows.length ? `<table><thead><tr><th class="l">#</th><th class="l">Speler</th><th>G</th><th>A</th></tr></thead><tbody>${rows.map(l => `<tr class="click" data-p="${esc(l[2])}"><td class="l">${esc(l[3] || '')}</td><td class="l">${esc(playerName(l[2]))}${l[6] ? ' <span class="tag">keeper</span>' : ''}${l[9] ? ' ★' : ''}</td><td>${l[6] ? `${l[7]} r.` : l[4] || ''}</td><td>${l[6] ? `${l[8]} t.` : l[5] || ''}</td></tr>`).join('')}</tbody></table>` : '<p class="muted">Geen opstelling.</p>'; };
-  $('#dlg-c').innerHTML = `<p class="muted" style="margin:0 40px 6px 0">${esc(s?.norm || '')} · ${esc(seasonName(m.s))}${m.day ? ` · speeldag ${m.day}` : ''} · ${dstr(m.d)} ${esc(m.tm)}${D.meta.halls[m.hall] ? ` · ${esc(D.meta.halls[m.hall])}` : ''}</p>${refLine(m)}
+  $('#dlg-c').innerHTML = `<p class="muted" style="margin:0 40px 6px 0">${esc(s?.norm || '')} · ${esc(seasonName(m.s))}${m.day ? ` · speeldag ${m.day}` : ''} · ${dstr(m.d)} ${esc(m.tm)}${D.meta.halls[m.hall] ? ` · ${esc(D.meta.halls[m.hall])}` : ''} · <span class="tag"${matchStatus(m).tip ? ` title="${esc(matchStatus(m).tip)}"` : ''}>${esc(matchStatus(m).t)}</span></p>${refLine(m)}
   <h2 id="dlg-t" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">${esc(teamName(m.h))} <span class="num" style="font-size:40px">${m.pl && m.hs != null ? `${m.hs} – ${m.as}` : 'vs'}</span> ${esc(teamName(m.a))}</h2>
   ${perTxt ? `<p class="muted">Per periode: ${perTxt}</p>` : ''}
   ${matchExtras(m)}
@@ -1273,37 +1519,58 @@ function openMatch(id) {
   ${lu.length ? `<div class="grid2" style="margin-top:16px"><div><h3>${esc(teamName(m.h))}</h3><div class="scroll">${lineup(m.h)}</div></div><div><h3>${esc(teamName(m.a))}</h3><div class="scroll">${lineup(m.a)}</div></div>${lu.some(l => l[1] !== m.h && l[1] !== m.a) ? `<div><h3>Ploeg onbekend</h3><div class="scroll">${lineup(null)}</div></div>` : ''}</div>` : ''}`;
   $$('#dlg-c tr[data-p]').forEach(tr => tr.onclick = () => { closeDlg(); openProfile(+tr.dataset.p); });
   bindMatchRows($('#dlg-c'));
-  $('#dlg').classList.add('open'); $('#dlg-x').focus();
+  $$('#dlg-c [data-t]').forEach(x => { const show = () => { const t = $('#mtip'); if (t) t.textContent = x.dataset.t; }; x.addEventListener('click', show); x.addEventListener('focus', show); x.addEventListener('mouseenter', show); });
+  $('#dlg').classList.add('open'); $('#dlg-x').focus(); matchId = id; shownMatch = id; syncUrl();
+  $('#dlg-c').insertAdjacentHTML('beforeend', '<p style="margin:12px 0 0"><button class="btn" type="button" id="dlg-link">Kopieer link naar deze match</button></p>');
+  $('#dlg-link').onclick = () => { syncUrl(); const b = $('#dlg-link'); navigator.clipboard.writeText(location.href).then(() => { b.textContent = 'Link gekopieerd'; }, () => { b.textContent = 'Kopiëren mislukt'; }); };
 }
 function matchExtras(m) {
   const out = [];
   const tl = m.pl ? timeline(m) : null;
   if (tl) {
-    const L = periodLen(m.t), end = 3 * L + (tl.some(x => x.e[2] === 4) ? 600 : 0);
-    const W = 640, H = 120, X = sec => 30 + sec / end * (W - 40), pts = [[0, 0]];
+    const L = periodLen(m.t), ot = tl.some(x => x.e[2] === 4), end = 3 * L + (ot ? 600 : 0);
+    const W = 640, H = 150, LM = 46, RM = 10, TP = 14, BT = 30, X = sec => LM + sec / end * (W - LM - RM), pts = [[0, 0]];
     let maxH = 0, maxA = 0, d = 0; const tin = { h: 0, d: 0, a: 0 }; let last = 0;
     const add = (at, nd) => { const dt = Math.max(0, Math.min(at, 3 * L) - last); tin[d > 0 ? 'h' : d < 0 ? 'a' : 'd'] += dt; last = Math.max(last, Math.min(at, 3 * L)); pts.push([at, d]); d = nd; pts.push([at, d]); maxH = Math.max(maxH, d); maxA = Math.max(maxA, -d); };
-    const pens = [];
-    for (const { e, h, a } of tl) { const at = (e[2] - 1) * L + Math.min(e[3], L); if (e[1] === 'G' || e[1] === 'O') { const home = (e[4] === m.h) !== (e[1] === 'O'); add(at, (h - a) + (home ? 1 : -1)); } if (e[1] === 'P') pens.push([at, e[4] === m.h]); }
+    const pens = [], goals = [];
+    const clock = (e) => `${e[2] === 4 ? 'verl.' : e[2] + 'e'} ${String(Math.floor(e[3] / 60)).padStart(2, '0')}:${String(e[3] % 60).padStart(2, '0')}`;
+    for (const { e, h, a } of tl) {
+      const at = (e[2] - 1) * L + Math.min(e[3], L);
+      if (e[1] === 'G' || e[1] === 'O') { const home = (e[4] === m.h) !== (e[1] === 'O'); const nh = h + (home ? 1 : 0), na = a + (home ? 0 : 1); add(at, nh - na); goals.push({ at, d: nh - na, t: `${clock(e)} · ${nh}-${na}${e[1] === 'O' ? ' (eigen goal)' : e[5] ? ' · ' + playerName(e[5]) : ''}` }); }
+      if (e[1] === 'P') pens.push({ at, home: e[4] === m.h, t: `${clock(e)} · straf ${teamName(e[4])}${e[5] ? ' · ' + playerName(e[5]) : ''} (${penTypeName(e[8], m.d)}${e[9] ? ', ' + offence(e[9], m.d) : ''})` });
+    }
     { const dt = Math.max(0, 3 * L - last); tin[d > 0 ? 'h' : d < 0 ? 'a' : 'd'] += dt; } pts.push([end, d]);
-    const mx = Math.max(2, maxH, maxA), Y = v => H / 2 - v / mx * (H / 2 - 12);
+    const mx = Math.max(2, maxH, maxA), Y = v => TP + (1 - (v + mx) / (2 * mx)) * (H - TP - BT);
     const path = pts.map(([x, y], i) => `${i ? 'L' : 'M'}${X(x).toFixed(1)},${Y(y).toFixed(1)}`).join('');
-    const grid = [1, 2, 3].map(i => `<line x1="${X(i * L)}" x2="${X(i * L)}" y1="4" y2="${H - 4}" stroke="var(--line)"/>`).join('') + `<line x1="30" x2="${W - 10}" y1="${Y(0)}" y2="${Y(0)}" stroke="var(--line)"/>`;
-    const pm = pens.map(([at, home]) => `<rect x="${X(at) - 1.5}" y="${home ? 2 : H - 9}" width="3" height="7" fill="var(--gold)"><title>Straf ${home ? esc(teamName(m.h)) : esc(teamName(m.a))}</title></rect>`).join('');
+    const per = [0, 1, 2].map(i => `<text x="${X(i * L + L / 2)}" y="${H - 18}" text-anchor="middle">${i + 1}e periode</text>`).join('') + (ot ? `<rect x="${X(3 * L)}" y="${TP}" width="${X(end) - X(3 * L)}" height="${H - TP - BT}" fill="var(--line)" opacity=".35"/><text x="${(X(3 * L) + X(end)) / 2}" y="${H - 18}" text-anchor="middle">verl.</text>` : '');
+    const ticks = [0, 1, 2, 3].map(i => `<line x1="${X(i * L)}" x2="${X(i * L)}" y1="${TP}" y2="${H - BT}" stroke="var(--line)"/><text x="${X(i * L)}" y="${H - 4}" text-anchor="middle">${Math.round(i * L / 60)}′</text>`).join('');
+    const yax = [mx, 0, -mx].map(v => `<line x1="${LM}" x2="${W - RM}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"${v ? ' stroke-dasharray="2 4"' : ''}/><text x="${LM - 4}" y="${Y(v) + 4}" text-anchor="end">${v > 0 ? '+' + v : v}</text>`).join('');
+    const gm = goals.map(g => `<circle cx="${X(g.at).toFixed(1)}" cy="${Y(g.d).toFixed(1)}" r="3.5" fill="var(--brand2)"/><circle cx="${X(g.at).toFixed(1)}" cy="${Y(g.d).toFixed(1)}" r="10" fill="transparent" tabindex="0" data-t="${esc(g.t)}"><title>${esc(g.t)}</title></circle>`).join('');
+    const pm = pens.map(p2 => `<rect x="${X(p2.at) - 2}" y="${p2.home ? TP - 10 : H - BT + 2}" width="4" height="8" fill="var(--gold)"/><rect x="${X(p2.at) - 7}" y="${p2.home ? TP - 12 : H - BT}" width="14" height="12" fill="transparent" tabindex="0" data-t="${esc(p2.t)}"><title>${esc(p2.t)}</title></rect>`).join('');
     const mins = s2 => Math.round(s2 / 60);
-    out.push(`<h3>Scoreverloop</h3><svg class="spark" viewBox="0 0 ${W} ${H}" role="img" aria-label="Scoreverloop: boven de lijn ${esc(teamName(m.h))} voor, onder de lijn ${esc(teamName(m.a))} voor">${grid}<path d="${path}" fill="none" stroke="var(--brand2)" stroke-width="2"/>${pm}<text x="2" y="14">${esc(teamName(m.h)).slice(0, 3)}</text><text x="2" y="${H - 4}">${esc(teamName(m.a)).slice(0, 3)}</text></svg>
-    <p class="muted" style="margin:2px 0 10px">Lijn = doelpuntenverschil (boven: ${esc(teamName(m.h))} voor). Gele streepjes = straffen (boven thuisploeg, onder uitploeg). Grootste voorsprong: ${esc(teamName(m.h))} +${maxH}, ${esc(teamName(m.a))} +${maxA}. Tijd op voorsprong in de reguliere speeltijd: ${esc(teamName(m.h))} ${mins(tin.h)}′, gelijk ${mins(tin.d)}′, ${esc(teamName(m.a))} ${mins(tin.a)}′.</p>`);
+    out.push(`<h3>Scoreverloop</h3><svg class="spark mchart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Scoreverloop: doelpuntenverschil in de tijd, boven de nullijn ${esc(teamName(m.h))} voor, onder ${esc(teamName(m.a))} voor. ${goals.map(g => esc(g.t)).join('; ')}">${per}${ticks}${yax}<path d="${path}" fill="none" stroke="var(--brand2)" stroke-width="2"/>${gm}${pm}<text x="${LM + 4}" y="${TP + 10}">${esc(teamName(m.h)).slice(0, 30)} voor ↑</text><text x="${LM + 4}" y="${H - BT - 4}">${esc(teamName(m.a)).slice(0, 30)} voor ↓</text></svg>
+    <p class="mtip" id="mtip" aria-live="polite"></p><p class="legend"><span><i style="background:var(--brand2)"></i>doelpuntenverschil, bolletje = goal</span><span><i style="background:var(--gold)"></i>straf (boven: ${esc(teamName(m.h))}, onder: ${esc(teamName(m.a))})</span></p>
+    <p class="muted" style="margin:2px 0 10px">Wijs een bolletje of straf aan (of tik erop) voor tijdstip, stand en speler. Grootste voorsprong: ${esc(teamName(m.h))} +${maxH}, ${esc(teamName(m.a))} +${maxA}. Tijd op voorsprong in de reguliere speeltijd (${mins(3 * L)} min): ${esc(teamName(m.h))} ${mins(tin.h)} min, gelijk ${mins(tin.d)} min, ${esc(teamName(m.a))} ${mins(tin.a)} min.</p>`);
   }
+  if (!m.pl && !m.ff) out.push(preview(m));
   // head-to-head (all seasons in the data)
   const hn = teamName(m.h), an = teamName(m.a);
-  const prev = played(D.matches).filter(x => x.id !== m.id && ((teamName(x.h) === hn && teamName(x.a) === an) || (teamName(x.h) === an && teamName(x.a) === hn))).sort((a, b) => b.d - a.d);
+  const prev = played(D.matches).filter(x => x.id !== m.id && x.d <= m.d && ((teamName(x.h) === hn && teamName(x.a) === an) || (teamName(x.h) === an && teamName(x.a) === hn))).sort((a, b) => b.d - a.d);
   if (prev.length) {
     let w = 0, dr = 0, l = 0;
     for (const x of prev) { const r = resFor(x, teamName(x.h) === hn ? 0 : 1); r === 'W' ? w++ : r === 'D' ? dr++ : l++; }
-    out.push(`<h3>Onderlinge duels</h3><p class="muted" style="margin:0 0 4px">${esc(hn)} tegen ${esc(an)}: ${prev.length} eerdere matchen, ${w}-${dr}-${l} (W-G-V).</p>${prev.slice(0, 5).map(x => matchRow(x)).join('')}`);
+    out.push(`<h3>Onderlinge duels</h3><p class="muted" style="margin:0 0 4px">${esc(hn)} tegen ${esc(an)}: ${prev.length} eerdere matchen (vóór deze match), ${w}-${dr}-${l} (W-G-V).</p>${prev.slice(0, 5).map(x => matchRow(x)).join('')}`);
   }
   out.push(`<p style="margin:10px 0 0"><a href="https://www.floorballbelgium.be/en/match/${+m.id}" target="_blank" rel="noopener noreferrer">Officieel verslag op floorballbelgium.be ↗</a></p>`);
   return out.join('');
+}
+// preview of a match still to play: recent form, goals for and against this season; no predictions
+function preview(m) {
+  const row = t => { const n = teamName(t), mine = playedNow(D.matches.filter(x => x.s === m.s && (teamName(x.h) === n || teamName(x.a) === n)));
+    const tt = teamTable(mine, false).find(r => r.name === n); if (!tt) return `<tr><td class="l">${esc(n)}</td><td colspan="4" class="muted">nog geen matchen dit seizoen</td></tr>`;
+    const f = [...tt.form].sort((a, b) => a.m.d - b.m.d).slice(-5);
+    return `<tr><td class="l"><b>${esc(n)}</b></td><td>${tt.gp}</td><td>${nl(tt.pts / tt.gp, 2)}</td><td>${nl(tt.gf / tt.gp, 1)} – ${nl(tt.ga / tt.gp, 1)}</td><td>${f.map(x => resPill(x.res)).join(' ')}</td></tr>`; };
+  return `<h3>Vooruitblik</h3><div class="scroll"><table><thead><tr><th class="l">Ploeg (${esc(seasonName(m.s))}, alle reeksen)</th><th>M</th><th>Pnt/M</th><th>Goals voor – tegen per match</th><th>Vorm (laatste 5)</th></tr></thead><tbody>${row(m.h)}${row(m.a)}</tbody></table></div><p class="muted" style="margin:2px 0 8px">Beschrijvend, geen voorspelling of winstkans.</p>`;
 }
 function downloadIcs(ms) {
   const z = n => String(n).padStart(2, '0'), ics = t => String(t).replace(/[\\;,]/g, c => '\\' + c).replace(/\n/g, ' ');
@@ -1318,18 +1585,18 @@ function downloadIcs(ms) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([lines.join('\r\n')], { type: 'text/calendar' })); a.download = 'floorball-kalender.ics';
   document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
 }
-function closeDlg() { $('#dlg').classList.remove('open'); }
+function closeDlg() { const was = $('#dlg').classList.contains('open'); $('#dlg').classList.remove('open'); shownMatch = null; if (was && matchId) { matchId = null; syncUrl(); } }
 $('#dlg-x').onclick = closeDlg; $('#dlg').onclick = e => { if (e.target.id === 'dlg') closeDlg(); };
 
 // ---------- referees: who refereed which matches (registered by the federation from 2013-14, not for every match)
 function refStats(ms) {
   // expected penalties per match in the same season and series, to compare like with like
   const base = new Map();
-  for (const m of played(D.matches)) { if (m.ff || !D.penSeason.has(m.s)) continue; const ev = D.ev.get(m.id); if (!ev || !ev.length) continue; const k = m.s + '|' + m.t; const b = base.get(k) || (base.set(k, { m: 0, p: 0 }), base.get(k)); b.m++; b.p += ev.filter(e => e[1] === 'P').length; }
+  for (const m of played(D.matches)) { if (!D.penSeason.has(m.s)) continue; const ev = D.ev.get(m.id); if (!ev || !ev.length) continue; /* same base as penTotals: a forfeit with a report counts */ const k = m.s + '|' + m.t; const b = base.get(k) || (base.set(k, { m: 0, p: 0 }), base.get(k)); b.m++; b.p += ev.filter(e => e[1] === 'P').length; }
   const R = new Map(), P = new Map(); let withRef = 0, n = 0;
   const mk = (map, k, init) => map.get(k) || (map.set(k, init()), map.get(k));
   for (const m of played(ms)) {
-    if (m.ff) continue; n++;
+    if (m.ff && !(D.ev.get(m.id) || []).length) continue; n++;  // a forfeit without a report was not refereed
     const ids = [...new Set(D.rf.get(m.id) || [])].filter(i => i > 0); if (!ids.length) continue; withRef++;
     const ev = D.ev.get(m.id); const reg = D.penSeason.has(m.s) && ev && ev.length;
     const pens = reg ? ev.filter(e => e[1] === 'P') : [];
@@ -1340,10 +1607,25 @@ function refStats(ms) {
     for (const id of ids) { const o = mk(R, id, () => ({ id, name: playerName(id), m: 0, seas: new Set(), ser: new Map(), partners: new Map(), em: 0, p: 0, pim: 0, zero: 0, home: 0, exp: 0, ms: [] })); upd(o); for (const j of ids) if (j !== id) o.partners.set(j, (o.partners.get(j) || 0) + 1); }
     if (ids.length >= 2) { const [a, c] = [...ids].sort((x, y) => x - y); upd(mk(P, a + '-' + c, () => ({ a, b: c, name: `${playerName(a)} & ${playerName(c)}`, m: 0, seas: new Set(), ser: new Map(), em: 0, p: 0, pim: 0, zero: 0, home: 0, exp: 0, ms: [] }))); }
   }
-  const fin = o => { o.pm = o.em ? o.p / o.em : null; o.rel = o.em && o.exp ? (o.p - o.exp) / o.exp : null; o.nseas = o.seas.size; o.levels = [...o.ser].sort((x, y) => y[1] - x[1]).map(x => x[0]); return o; };
+  const fin = o => { o.pm = o.em ? o.p / o.em : null; o.rel = o.em && o.exp ? (o.p - o.exp) / o.exp : null; o.expm = o.em ? o.exp / o.em : null; o.diff = o.pm != null && o.expm != null ? o.pm - o.expm : null; o.small = o.em < SMALL_N; o.nseas = o.seas.size; o.levels = [...o.ser].sort((x, y) => y[1] - x[1]).map(x => x[0]); return o; };
   return { refs: [...R.values()].map(fin), duos: [...P.values()].map(fin), withRef, n };
 }
 const relTxt = r => r == null ? '–' : (r > 0 ? '+' : '') + nl(r * 100, 0) + '%';
+const SMALL_N = 20;  // fewer matches with penalty registration: small sample (methodologie)
+const sgn = (v, d = 2) => v == null ? '–' : (v > 0 ? '+' : v < 0 ? '−' : '') + nl(Math.abs(v), d);
+const smallTag = o => o.em < SMALL_N ? ` <span class="tag warn" title="Minder dan ${SMALL_N} matchen met strafregistratie: kleine steekproef, verschillen zijn vaak toeval">klein</span>` : '';
+// aggregated export for the referee committee: one row per referee or duo, a match counts once per row
+function downloadCsv(name, cols, rows) {
+  const cell = v => typeof v === 'number' ? (Number.isFinite(v) ? String(Math.round(v * 1000) / 1000).replace('.', ',') : '') : `"${csvSafe(v).replace(/"/g, '""')}"`;
+  const lines = [cols.map(c => cell(c[0])).join(';')].concat(rows.map(r => cols.map(c => { const v = c[1](r); return v == null ? '' : cell(v); }).join(';')));
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' })); a.download = name;
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+const REF_CSV = [['Naam', r => r.name], ['Gefloten matchen', r => r.m], ['Seizoenen', r => r.nseas], ['Reeksen', r => r.levels.join(', ')],
+  ['Matchen met strafregistratie', r => r.em], ['Straffen', r => r.em ? r.p : null], ['Straffen per match', r => r.pm], ['Verwacht per match (zelfde seizoen en reeks)', r => r.expm],
+  ['Verschil per match', r => r.diff], ['T.o.v. reeks (%)', r => r.rel == null ? null : r.rel * 100], ['Strafminuten per match', r => r.em ? r.pim / r.em : null],
+  ['Matchen zonder straf (%)', r => r.em ? r.zero / r.em * 100 : null], ['Straffen voor de thuisploeg (%)', r => r.p ? r.home / r.p * 100 : null], ['Kleine steekproef (<20)', r => r.em < SMALL_N ? 'ja' : 'nee']];
+function selLabel() { const ss = [...F.seasons].sort(bySeason); return (ss.length === 1 ? seasonName(ss[0]) : ss.length ? `${seasonName(ss[0])}_tot_${seasonName(ss[ss.length - 1])}` : 'alle-seizoenen').replace(/[^0-9A-Za-z_-]+/g, '-'); }
 const NUANCE = `<div class="nuance"><b>Zo lees je deze cijfers.</b> Het zijn statistieken van de matchen die een scheidsrechter of duo floot, geen beoordeling. Een straf wordt niet aan één van beide scheidsrechters toegeschreven. Veel of weinig straffen zegt niets over goed of slecht fluiten: reeks, ploegen, wedstrijdverloop en spelregeleditie spelen mee. Vergelijk daarom met <b>“t.o.v. reeks”</b>: het verschil met het gemiddelde aantal straffen in dezelfde reeksen en seizoenen. Kijk altijd naar het aantal matchen; er is bewust geen rangschikking van beste of slechtste scheidsrechters.</div>`;
 
 // referee data still being filled in: which seasons of the selection are incomplete (counts would be too low)
@@ -1351,7 +1633,7 @@ const FIRST_REF_Y = 2013;  // the federation registers referees from 2013-14 on
 const rfFetched = id => !!((D.cov.get(id) || 0) & 8);
 function refGap(ms) {
   const per = new Map(); let old = 0;
-  for (const m of played(ms)) { if (m.ff) continue; if (seasonYear(m.s) < FIRST_REF_Y) { old++; continue; } const o = per.get(m.s) || (per.set(m.s, { n: 0, f: 0 }), per.get(m.s)); o.n++; if (rfFetched(m.id)) o.f++; }
+  for (const m of played(ms)) { if (m.ff && !(D.ev.get(m.id) || []).length) continue; if (seasonYear(m.s) < FIRST_REF_Y) { old++; continue; } const o = per.get(m.s) || (per.set(m.s, { n: 0, f: 0 }), per.get(m.s)); o.n++; if (rfFetched(m.id)) o.f++; }
   const gap = [...per].filter(([, o]) => o.f < o.n).sort((a, b) => bySeason(b[0], a[0]));
   const oldTxt = old ? `<p class="note">De federatie registreert scheidsrechters pas vanaf 2013-14: de ${old} matchen van vroeger in deze selectie hebben er geen. Ook daarna ontbreken ze bij een klein deel van de matchen.</p>` : '';
   if (!gap.length) return oldTxt;
@@ -1362,22 +1644,25 @@ V.scheidsrechters = async (el) => {
   const ms = filtered();
   const RS = refStats(ms);
   if (refId) return refProfile(el, refId, RS, ms);
+  if (duoId) return refProfile(el, duoId, RS, ms);
   const st = sortState.refFilter || (sortState.refFilter = { min: 5, q: '' });  // not "refs": that is the state of the table with id "refs"
-  const q = st.q.trim().toLowerCase();
-  const refs = RS.refs.filter(r => r.m >= st.min && (!q || r.name.toLowerCase().includes(q)));
-  const duos = RS.duos.filter(r => r.m >= Math.max(3, Math.min(st.min, 10)) && (!q || r.name.toLowerCase().includes(q)));
+  const q = fold(st.q.trim());
+  const refs = RS.refs.filter(r => r.m >= st.min && (!q || fold(r.name).includes(q)));
+  const duos = RS.duos.filter(r => r.m >= Math.max(3, Math.min(st.min, 10)) && (!q || fold(r.name).includes(q)));
   const cols = [
-    { k: 'name', h: 'Scheidsrechter', l: true, asc: true }, { k: 'm', h: 'M', title: 'Gefloten matchen in de selectie' }, { k: 'nseas', h: 'Seiz.' },
+    { k: 'name', h: 'Scheidsrechter', l: true, asc: true, f: r => esc(r.name) + smallTag(r) }, { k: 'm', h: 'M', title: 'Gefloten matchen in de selectie' }, { k: 'nseas', h: 'Seiz.' },
     { k: 'levels', h: 'Reeksen', l: true, v: r => r.levels.join(', '), f: r => esc(r.levels.slice(0, 3).join(', ') + (r.levels.length > 3 ? ' …' : '')) },
     { k: 'pn', h: 'Partners', title: 'Aantal verschillende scheidsrechterspartners', v: r => r.partners ? r.partners.size : 0, f: r => r.partners ? r.partners.size : '' },
     { k: 'pm', h: 'Straffen/M', title: 'Gemiddeld aantal straffen per match (matchen met strafregistratie)', f: r => nl(r.pm, 2) },
+    { k: 'expm', h: 'Verwacht/M', title: 'Gemiddeld aantal straffen per match in hetzelfde seizoen en dezelfde reeks, gewogen naar waar gefloten werd', f: r => nl(r.expm, 2) },
+    { k: 'diff', h: 'Verschil/M', title: 'Straffen per match min verwacht per match', f: r => sgn(r.diff) },
     { k: 'rel', h: 't.o.v. reeks', title: 'Verschil met het gemiddelde aantal straffen per match in dezelfde reeksen en seizoenen', f: r => relTxt(r.rel) },
     { k: 'pimm', h: 'Strafmin/M', v: r => r.em ? r.pim / r.em : null, f: r => r.em ? nl(r.pim / r.em, 1) : '–' },
     { k: 'zero', h: 'Zonder straf', v: r => r.em ? r.zero / r.em : null, f: r => pct(r.zero, r.em) },
     { k: 'home', h: 'Thuis', title: 'Aandeel van de straffen voor de thuisploeg', v: r => r.p ? r.home / r.p : null, f: r => pct(r.home, r.p) },
   ];
   const t = table('refs', cols, refs, { key: 'm', limit: 50, click: r => { refId = r.id; render(); } });
-  const td = table('duos', cols.filter(c => c.k !== 'pn').map(c => c.k === 'name' ? { ...c, h: 'Duo' } : c), duos, { key: 'm', limit: 30 });
+  const td = table('duos', cols.filter(c => c.k !== 'pn').map(c => c.k === 'name' ? { ...c, h: 'Duo' } : c), duos, { key: 'm', limit: 30, click: r => { duoId = r.a + '-' + r.b; render(); } });
   const perSeason = new Map(); for (const m of played(ms)) { if (m.ff) continue; const ids = (D.rf.get(m.id) || []).filter(i => i > 0); if (!ids.length) continue; const x = perSeason.get(m.s) || (perSeason.set(m.s, new Set()), perSeason.get(m.s)); ids.forEach(i => x.add(i)); }
   el.innerHTML = covNote(ms, ['pen']) + NUANCE + `<div class="kpis">
     <div class="kpi"><div class="num">${RS.refs.length}</div><div class="l">scheidsrechters in de selectie</div></div>
@@ -1385,58 +1670,79 @@ V.scheidsrechters = async (el) => {
     <div class="kpi"><div class="num">${RS.duos.length}</div><div class="l">verschillende duo's</div></div></div>
     ${refGap(ms)}
     <div class="tools"><input type="search" id="rq" placeholder="Zoek scheidsrechter…" value="${esc(st.q)}" aria-label="Zoek scheidsrechter"><label class="muted" for="rmin">Minimum matchen</label><select id="rmin">${[1, 5, 10, 25, 50].map(v => `<option ${v === st.min ? 'selected' : ''}>${v}</option>`).join('')}</select><span class="muted">Klik op een naam voor het profiel.</span></div>
-    <div class="card"><h3>Scheidsrechters</h3>${cap('Alle scheidsrechters met minstens het gekozen aantal matchen in de selectie.')}${t.html}</div>
+    <div class="card"><h3>Scheidsrechters</h3>${cap('Alle scheidsrechters met minstens het gekozen aantal matchen in de selectie. Klik voor het profiel. "Verwacht" is het gemiddelde van dezelfde seizoenen en reeksen, gewogen naar waar de scheidsrechter floot.')}${t.html}
+      <p class="tools"><button class="btn" id="rcsv" type="button">Exporteer scheidsrechters (CSV)</button><button class="btn" id="dcsv" type="button">Exporteer duo's (CSV)</button><span class="muted">Samengevatte cijfers van de lijsten hierboven (zoekterm en minimum gelden). Eén match telt één keer per scheidsrechter of duo; straffen worden aan geen van beide scheidsrechters apart toegeschreven.</span></p></div>
     <div class="grid2"><div class="card"><h3>Duo's</h3>${cap('Scheidsrechters die samen floten, met minstens 3 (of het gekozen minimum, max. 10) matchen.')}${td.html}</div>
     <div class="card"><h3>Actieve scheidsrechters per seizoen</h3>${cap('Aantal verschillende scheidsrechters per seizoen in de selectie.')}${bars([...perSeason].sort((a, b) => bySeason(a[0], b[0])).map(([s2, x]) => ({ n: seasonName(s2), v: x.size })), { top: 99 })}</div></div>`;
   t.bind(el); td.bind(el); bindMatchRows(el);
+  $('#rcsv').onclick = () => downloadCsv(`scheidsrechters_${selLabel()}.csv`, REF_CSV, [...refs].sort((a, b) => b.m - a.m));
+  $('#dcsv').onclick = () => downloadCsv(`scheidsrechtersduos_${selLabel()}.csv`, REF_CSV.filter(c => c[0] !== 'Seizoenen'), [...duos].sort((a, b) => b.m - a.m));
   $('#rmin').onchange = e => { st.min = +e.target.value; render(); };
   $('#rq').oninput = e => { st.q = e.target.value; clearTimeout(st.t); st.t = setTimeout(() => { render(); requestAnimationFrame(() => { const i = $('#rq'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }); }, 250); };
 };
+// profile of one referee (id) or of a duo (id 'a-b')
 function refProfile(el, id, RS, ms) {
-  const o = RS.refs.find(r => r.id === id);
+  const duo = typeof id === 'string';
+  const find = R => duo ? R.duos.find(r => r.a + '-' + r.b === id) : R.refs.find(r => r.id === id);
+  const o = find(RS);
   const back = '<p><a href="#scheidsrechters" id="rback">← alle scheidsrechters</a></p>';
-  if (!o) { el.innerHTML = back + '<div class="empty">Deze scheidsrechter floot geen matchen in de huidige selectie. Verruim de filters (bv. alle seizoenen).</div>'; $('#rback').onclick = e => { e.preventDefault(); refId = null; render(); }; return; }
+  const goBack = e => { e.preventDefault(); refId = null; duoId = null; render(); };
+  if (!o) { el.innerHTML = back + `<div class="empty">${duo ? 'Dit duo' : 'Deze scheidsrechter'} floot geen matchen in de huidige selectie. Verruim de filters (bv. alle seizoenen).</div>`; $('#rback').onclick = goBack; return; }
   const mine = o.ms;
   const reg = mine.filter(m => D.penSeason.has(m.s) && (D.ev.get(m.id) || []).length);
   // per season vs. the average of the same season and series
   const RSs = new Map(); for (const m of mine) { const x = RSs.get(m.s) || (RSs.set(m.s, []), RSs.get(m.s)); x.push(m); }
-  const rows = [...RSs].map(([s2, arr]) => { const r = refStats(arr).refs.find(x => x.id === id); return { s: s2, season: seasonName(s2), m: arr.length, levels: r.levels.join(', '), pm: r.pm, rel: r.rel, zero: r.em ? r.zero / r.em : null }; });
-  const t = table('refseas', [{ k: 'season', h: 'Seizoen', l: true, v: r => seasonYear(r.s) }, { k: 'm', h: 'M' }, { k: 'levels', h: 'Reeksen', l: true }, { k: 'pm', h: 'Straffen/M', f: r => nl(r.pm, 2) }, { k: 'rel', h: 't.o.v. reeks', f: r => relTxt(r.rel), title: 'Verschil met het gemiddelde in dezelfde reeksen en dat seizoen' }, { k: 'zero', h: 'Zonder straf', f: r => r.zero == null ? '–' : nl(r.zero * 100, 0) + '%' }], rows, { key: 'season', limit: 40, stack: false });
+  const rows = [...RSs].map(([s2, arr]) => { const r = find(refStats(arr)); return { s: s2, season: seasonName(s2), m: arr.length, em: r.em, levels: r.levels.join(', '), pm: r.pm, expm: r.expm, diff: r.diff, rel: r.rel, zero: r.em ? r.zero / r.em : null }; });
+  const asc = [...rows].filter(r => r.em).sort((a, b) => bySeason(a.s, b.s));
+  const vsChart = asc.length >= 2 ? multiLine(asc.map(r => String(r.season).replace(/^20(\d\d)-(\d\d)$/, '$1-$2')), [{ name: duo ? 'Dit duo' : 'Deze scheidsrechter', color: 'var(--c1)', pts: asc.map(r => r.pm) }, { name: 'Verwacht', color: 'var(--c2)', dash: true, pts: asc.map(r => r.expm) }], { fmt: v => nl(v, 2), cur: seasonIdOpen(asc[asc.length - 1].s) ? asc.length - 1 : -1 })
+    + `<p class="note">Verwacht = het gemiddelde aantal straffen per match in dezelfde reeksen dat seizoen, gewogen naar het aantal gefloten matchen per reeks. ${asc.some(r => r.em < SMALL_N) ? `Seizoenen met minder dan ${SMALL_N} matchen met strafregistratie zijn kleine steekproeven: grote uitschieters daar zijn meestal toeval.` : ''}</p>` : '<p class="muted">Minstens twee seizoenen met strafregistratie nodig voor deze grafiek.</p>';
+  const t = table('refseas', [{ k: 'season', h: 'Seizoen', l: true, v: r => seasonYear(r.s) }, { k: 'm', h: 'M' }, { k: 'levels', h: 'Reeksen', l: true }, { k: 'em', h: 'Met registratie', title: 'Matchen met strafregistratie', f: r => r.em + (r.em && r.em < SMALL_N ? ' <span class="tag warn" title="Kleine steekproef">klein</span>' : '') }, { k: 'pm', h: 'Straffen/M', f: r => nl(r.pm, 2) }, { k: 'expm', h: 'Verwacht/M', f: r => nl(r.expm, 2) }, { k: 'diff', h: 'Verschil/M', f: r => sgn(r.diff) }, { k: 'rel', h: 't.o.v. reeks', f: r => relTxt(r.rel), title: 'Verschil met het gemiddelde in dezelfde reeksen en dat seizoen' }, { k: 'zero', h: 'Zonder straf', f: r => r.zero == null ? '–' : nl(r.zero * 100, 0) + '%' }], rows, { key: 'season', limit: 40, stack: false });
   const codes = new Map(), buck = [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]; let lastD = 0;
   for (const m of reg) { lastD = Math.max(lastD, m.d); for (const e of D.ev.get(m.id)) if (e[1] === 'P') { const c = offence(e[9], m.d); codes.set(c, (codes.get(c) || 0) + 1); if (e[2] >= 1 && e[2] <= 3) buck[e[2] - 1][Math.min(3, Math.floor(e[3] / 300))]++; } }
   const stt = stateStats(reg, null);
-  el.innerHTML = back + refGap(ms) + NUANCE + `<div class="card"><h2>${esc(o.name)}</h2><p class="muted" style="margin:-6px 0 12px">Scheidsrechter · ${o.nseas} seizoen(en) in de selectie · ${esc(o.levels.join(', '))}</p>
-  <div class="kpis"><div class="kpi"><div class="num">${o.m}</div><div class="l">gefloten matchen</div></div><div class="kpi"><div class="num">${o.partners.size}</div><div class="l">verschillende partners</div></div>
-  <div class="kpi"><div class="num">${nl(o.pm, 2)}</div><div class="l">straffen per match (${o.em} matchen met registratie)</div></div><div class="kpi"><div class="num">${relTxt(o.rel)}</div><div class="l">t.o.v. het gemiddelde in dezelfde reeksen</div></div>
+  el.innerHTML = back + refGap(ms) + NUANCE + `<div class="card"><h2>${esc(o.name)}</h2><p class="muted" style="margin:-6px 0 12px">${duo ? `Duo · samen gefloten in ${o.nseas} seizoen(en) van de selectie` : `Scheidsrechter · ${o.nseas} seizoen(en) in de selectie`} · ${esc(o.levels.join(', '))}</p>
+  ${duo ? `<p>Profielen: ${[o.a, o.b].map(x => `<a href="#scheidsrechters" data-ref="${x}">${esc(playerName(x))}</a>`).join(' · ')}</p>` : ''}
+  ${o.small ? `<div class="ffnote">⚠ <b>Kleine steekproef:</b> ${o.em} matchen met strafregistratie (minder dan ${SMALL_N}). Verschillen met het gemiddelde zijn bij zo weinig matchen meestal toeval.</div>` : ''}
+  <div class="kpis"><div class="kpi"><div class="num">${o.m}</div><div class="l">${duo ? 'samen gefloten matchen' : 'gefloten matchen'}</div></div>${duo ? '' : `<div class="kpi"><div class="num">${o.partners.size}</div><div class="l">verschillende partners</div></div>`}
+  <div class="kpi"><div class="num">${nl(o.pm, 2)}</div><div class="l">straffen per match (${o.em} matchen met registratie)</div></div><div class="kpi"><div class="num">${relTxt(o.rel)}</div><div class="l">t.o.v. het gemiddelde in dezelfde reeksen (verwacht ${nl(o.expm, 2)}, verschil ${sgn(o.diff)} per match)</div></div>
   <div class="kpi"><div class="num">${pct(o.zero, o.em)}</div><div class="l">matchen zonder straf</div></div><div class="kpi"><div class="num">${pct(o.home, o.p)}</div><div class="l">van de straffen voor de thuisploeg</div></div></div></div>
-  <div class="card"><h3>Per seizoen</h3>${cap('Matchen en straffen per seizoen, vergeleken met het gemiddelde van dezelfde reeksen in dat seizoen.')}${t.html}</div>
+  <div class="card"><h3>Per seizoen</h3>${cap('Straffen per match per seizoen, vergeleken met wat in dezelfde reeksen dat seizoen gemiddeld gegeven werd.')}${vsChart}${t.html}</div>
   <div class="grid2">
     <div class="card"><h3>Reeksen</h3>${cap('Aantal gefloten matchen per reeks.')}${bars(o.levels.map(l => ({ n: l, v: o.ser.get(l) })))}</div>
-    <div class="card"><h3>Partners</h3>${cap('Met wie deze scheidsrechter het vaakst floot.')}${bars([...o.partners].sort((a, b) => b[1] - a[1]).map(([p2, v]) => ({ n: playerName(p2), v })), { top: 10 })}</div>
+    ${duo ? '' : `<div class="card"><h3>Partners</h3>${cap('Met wie deze scheidsrechter het vaakst floot.')}${bars([...o.partners].sort((a, b) => b[1] - a[1]).map(([p2, v]) => ({ n: playerName(p2), v })), { top: 10 })}</div>`}
     <div class="card"><h3>Strafcodes</h3>${cap('Straffen in de matchen die deze scheidsrechter floot, per strafcode.')}${codes.size ? bars([...codes].sort((a, b) => b[1] - a[1]).map(([n2, v]) => ({ n: n2, v })), { top: 10 }) : '<p class="muted">Geen straffen geregistreerd.</p>'}</div>
     <div class="card"><h3>Straffen per periode</h3>${cap('Straffen per blok van 5 minuten in elke periode.')}${hist([0, 1, 2].map(pi => ({ label: `${pi + 1}e periode`, cells: buck[pi].map((v, i) => ({ l: i < 3 ? `${pi + 1}.${i * 5}` : `${pi + 1}.15+`, v })) })))}</div>
     <div class="card"><h3>Straffen naar stand</h3>${cap('Straffen per 60 minuten speeltijd, naargelang de bestrafte ploeg voor of achter stond.')}${stt.n ? bars(STATES.map((l, i) => ({ n: l, v: stt.time[i] ? stt.pen[i] / (stt.time[i] / 3600) : 0, sub: `${stt.pen[i]} straffen` })), { fmt: v => nl(v, 2) + '/60′' }) : '<p class="muted">Geen matchen met volledige tijdstippen.</p>'}</div>
     <div class="card"><h3>Gefloten matchen</h3>${cap('De meest recente matchen. Klik voor het verslag.')}${[...mine].sort((a, b) => b.d - a.d).slice(0, 15).map(m => matchRow(m)).join('')}${mine.length > 15 ? `<details class="more"><summary>Toon alle ${mine.length}</summary>${[...mine].sort((a, b) => b.d - a.d).slice(15).map(m => matchRow(m)).join('')}</details>` : ''}</div>
   </div>`;
   t.bind(el); bindMatchRows(el);
-  $('#rback').onclick = e => { e.preventDefault(); refId = null; render(); };
+  $('#rback').onclick = goBack;
+  $$('[data-ref]', el).forEach(a => a.onclick = e => { e.preventDefault(); duoId = null; refId = +a.dataset.ref; render(); });
 }
 
 // ---------- history: long-term trends, champions and records (all seasons; level/series/phase filters apply)
-function lineChart(pts, { fmt = v => nl(v, 1), note = '', marks = [] } = {}) {
+// trend per season. p.cur: the running season (hollow point, dashed last segment, "lopend" in the tooltip);
+// p.n: number of matches behind the point (tooltip); totals of a running season are not comparable (cnt: true)
+function lineChart(pts, { fmt = v => nl(v, 1), note = '', marks = [], cnt = false } = {}) {
   const ok = pts.filter(p => p.y != null && isFinite(p.y)); if (ok.length < 2) return '<p class="muted">Te weinig seizoenen met gegevens.</p>';
-  const W = 320, H = 130, L = 36, Rm = 8, T = 10, B = 22;
-  const ys = ok.map(p => p.y), lo = Math.min(0, ...ys), hi = Math.max(...ys) || 1;
+  const W = 320, H = 140, L = 36, Rm = 8, T = 10, B = 26;
+  const ys = ok.map(p => p.y), lo = Math.min(0, ...ys), hi = Math.max(...ys) || 1, mid = (lo + hi) / 2;
   const X = i => L + i / (pts.length - 1) * (W - L - Rm), Y = v => T + (1 - (v - lo) / (hi - lo || 1)) * (H - T - B);
   const segs = []; let cur = [];
-  pts.forEach((p, i) => { if (p.y == null || !isFinite(p.y)) { if (cur.length) segs.push(cur); cur = []; } else cur.push(`${X(i).toFixed(1)},${Y(p.y).toFixed(1)}`); }); if (cur.length) segs.push(cur);
+  const fin = p => p.y != null && isFinite(p.y);
+  pts.forEach((p, i) => { if (!fin(p) || p.cur) { if (cur.length) segs.push(cur); cur = []; } else cur.push([X(i), Y(p.y)]); }); if (cur.length) segs.push(cur);
+  const ci = pts.findIndex(p => p.cur && fin(p)), pi = ci > 0 && fin(pts[ci - 1]) ? ci - 1 : -1;
   const mk = marks.map(m2 => { const i = pts.findIndex(p => p.x === m2.x); return i < 0 ? '' : `<line x1="${X(i)}" x2="${X(i)}" y1="${T}" y2="${H - B}" stroke="var(--gold)" stroke-dasharray="3 3"><title>${esc(m2.t)}</title></line>`; }).join('');
-  return `<svg class="spark" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(pts.map(p => p.x + ': ' + (p.y == null ? 'geen gegevens' : fmt(p.y))).join('; '))}">
-    <line x1="${L}" x2="${W - Rm}" y1="${Y(lo)}" y2="${Y(lo)}" stroke="var(--line)"/>${mk}
-    ${segs.map(sg => `<polyline points="${sg.join(' ')}" fill="none" stroke="var(--brand2)" stroke-width="2"/>`).join('')}
-    ${pts.map((p, i) => p.y == null || !isFinite(p.y) ? '' : `<circle cx="${X(i)}" cy="${Y(p.y)}" r="3" fill="var(--brand2)"><title>${esc(p.x)}: ${esc(fmt(p.y))}</title></circle>`).join('')}
-    <text x="${L - 4}" y="${Y(hi) + 4}" text-anchor="end">${esc(fmt(hi))}</text><text x="${L - 4}" y="${Y(lo) + 4}" text-anchor="end">${esc(fmt(lo))}</text>
-    <text x="${L}" y="${H - 6}">${esc(pts[0].x)}</text><text x="${W - Rm}" y="${H - 6}" text-anchor="end">${esc(pts[pts.length - 1].x)}</text></svg>${note ? `<p class="muted" style="margin:2px 0 0;font-size:12px">${note}</p>` : ''}`;
+  const step = Math.max(1, Math.ceil(pts.length / 5));  // about five year labels
+  const xl = pts.map((p, i) => (i % step === 0 || i === pts.length - 1) && !(i !== pts.length - 1 && pts.length - 1 - i < step) ? `<text x="${X(i)}" y="${H - 8}" text-anchor="${i === 0 ? 'start' : i === pts.length - 1 ? 'end' : 'middle'}">${esc(String(p.x).slice(0, 4) === String(p.x) ? p.x : String(p.x).replace(/^20(\d\d)-(\d\d)$/, '$1-$2'))}</text>` : '').join('');
+  const tip = p => `${p.x}${p.cur ? ' (lopend seizoen' + (cnt ? ', nog niet vergelijkbaar' : '') + ')' : ''}: ${fmt(p.y)}${p.n != null ? ` · ${fmtInt(p.n)} matchen` : ''}`;
+  return `<svg class="spark" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(pts.map(p => fin(p) ? tip(p) : p.x + ': geen gegevens').join('; '))}">
+    <line x1="${L}" x2="${W - Rm}" y1="${Y(lo)}" y2="${Y(lo)}" stroke="var(--line)"/><line x1="${L}" x2="${W - Rm}" y1="${Y(mid)}" y2="${Y(mid)}" stroke="var(--line)" stroke-dasharray="2 4"/>${mk}
+    ${segs.map(sg => sg.length > 1 ? `<polyline points="${sg.map(q => q.map(v => v.toFixed(1)).join(',')).join(' ')}" fill="none" stroke="var(--brand2)" stroke-width="2"/>` : '').join('')}
+    ${ci >= 0 && pi >= 0 ? `<line x1="${X(pi)}" y1="${Y(pts[pi].y)}" x2="${X(ci)}" y2="${Y(pts[ci].y)}" stroke="var(--brand2)" stroke-width="2" stroke-dasharray="3 3"/>` : ''}
+    ${pts.map((p, i) => !fin(p) ? '' : `<circle cx="${X(i)}" cy="${Y(p.y)}" r="${p.cur ? 4 : 3}" fill="${p.cur ? 'var(--panel)' : 'var(--brand2)'}" stroke="var(--brand2)" stroke-width="${p.cur ? 2 : 0}"><title>${esc(tip(p))}</title></circle><circle cx="${X(i)}" cy="${Y(p.y)}" r="9" fill="transparent"><title>${esc(tip(p))}</title></circle>`).join('')}
+    <text x="${L - 4}" y="${Y(hi) + 4}" text-anchor="end">${esc(fmt(hi))}</text><text x="${L - 4}" y="${Y(mid) + 4}" text-anchor="end">${esc(fmt(mid))}</text><text x="${L - 4}" y="${Y(lo) + 4}" text-anchor="end">${esc(fmt(lo))}</text>
+    ${xl}</svg>${note ? `<p class="muted" style="margin:2px 0 0;font-size:12px">${note}</p>` : ''}`;
 }
 // per-season aggregates of a set of played matches; key(m) splits them (e.g. per series), '' = one group
 function seasonAgg(pm, key = () => '') {
@@ -1480,7 +1786,7 @@ const TREND = [
 // several series in one chart: one fixed colour per series (never by rank), legend + label at the end of each line
 const CMP = [['D1', 'var(--c1)'], ['D2', 'var(--c2)'], ['D3', 'var(--c3)'], ['D4', 'var(--c4)'], ['Dames', 'var(--c5)']];
 const cmpKey = m => { const n = serMap.get(m.t)?.norm || ''; if (n === 'Women') return 'Dames'; const k = levelOf(n); return k ? 'D' + k : null; };
-function multiLine(xs, lines, { fmt = v => nl(v, 1) } = {}) {
+function multiLine(xs, lines, { fmt = v => nl(v, 1), cur = -1, marks = [] } = {}) {  // marks: [{i, t}] vertical reference lines (e.g. a new rule edition)
   const ok = lines.flatMap(l => l.pts.filter(v => v != null && isFinite(v))); if (ok.length < 2) return '<p class="muted">Te weinig gegevens.</p>';
   const W = 640, H = 220, L = 40, Rm = 52, T = 10, B = 24, lo = Math.min(0, ...ok), hi = Math.max(...ok) || 1;
   const X = i => L + (xs.length > 1 ? i / (xs.length - 1) : 0.5) * (W - L - Rm), Y = v => T + (1 - (v - lo) / (hi - lo || 1)) * (H - T - B);
@@ -1488,32 +1794,35 @@ function multiLine(xs, lines, { fmt = v => nl(v, 1) } = {}) {
   let out = `<svg class="spark multi" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(lines.map(l => l.name).join(', '))} per seizoen">`;
   out += ticks.map(v => `<line x1="${L}" x2="${W - Rm}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${L - 4}" y="${Y(v) + 4}" text-anchor="end">${esc(fmt(v))}</text>`).join('');
   out += `<text x="${L}" y="${H - 6}">${esc(xs[0])}</text><text x="${W - Rm}" y="${H - 6}" text-anchor="end">${esc(xs[xs.length - 1])}</text>`;
-  const ends = [];
+  out += marks.map(mk => `<line x1="${X(mk.i)}" x2="${X(mk.i)}" y1="${T}" y2="${H - B}" stroke="var(--mute)" stroke-dasharray="3 3"/><text x="${X(mk.i) + 3}" y="${T + 9}" class="mk">${esc(mk.t)}</text>`).join('');
+  const ends = [];  // end labels use l.short when given (the legend has the full name)
   for (const l of lines) {
-    const segs = []; let cur = [];
-    l.pts.forEach((v, i) => { if (v == null || !isFinite(v)) { if (cur.length) segs.push(cur); cur = []; } else cur.push([X(i), Y(v)]); }); if (cur.length) segs.push(cur);
-    out += segs.map(sg => sg.length > 1 ? `<polyline points="${sg.map(p => p.map(q => q.toFixed(1)).join(',')).join(' ')}" fill="none" stroke="${l.color}" stroke-width="2"/>` : '').join('');
-    out += l.pts.map((v, i) => v == null || !isFinite(v) ? '' : `<circle cx="${X(i).toFixed(1)}" cy="${Y(v).toFixed(1)}" r="3.5" fill="${l.color}" stroke="var(--panel)" stroke-width="1.5"><title>${esc(l.name)} ${esc(xs[i])}: ${esc(fmt(v))}</title></circle>`).join('');
+    const segs = [];
+    let seg = []; l.pts.forEach((v, i) => { if (v == null || !isFinite(v) || i === cur) { if (seg.length) segs.push(seg); seg = []; } else seg.push([X(i), Y(v)]); }); if (seg.length) segs.push(seg);
+    if (cur > 0 && isFinite(l.pts[cur]) && l.pts[cur] != null && isFinite(l.pts[cur - 1]) && l.pts[cur - 1] != null) out += `<line x1="${X(cur - 1)}" y1="${Y(l.pts[cur - 1])}" x2="${X(cur)}" y2="${Y(l.pts[cur])}" stroke="${l.color}" stroke-width="2" stroke-dasharray="3 3"/>`;
+    out += segs.map(sg => sg.length > 1 ? `<polyline points="${sg.map(p => p.map(q => q.toFixed(1)).join(',')).join(' ')}" fill="none" stroke="${l.color}" stroke-width="2"${l.dash ? ' stroke-dasharray="6 4"' : ''}/>` : '').join('');
+    out += l.pts.map((v, i) => v == null || !isFinite(v) ? '' : `<circle cx="${X(i).toFixed(1)}" cy="${Y(v).toFixed(1)}" r="3.5" fill="${i === cur ? 'var(--panel)' : l.color}" stroke="${i === cur ? l.color : 'var(--panel)'}" stroke-width="${i === cur ? 2 : 1.5}"><title>${esc(l.name)} ${esc(xs[i])}${i === cur ? ' (lopend seizoen)' : ''}: ${esc(fmt(v))}</title></circle>`).join('');
     const li = l.pts.map((v, i) => v == null || !isFinite(v) ? -1 : i).filter(i => i >= 0).pop();
-    if (li != null) ends.push({ y: Y(l.pts[li]), x: X(li), name: l.name });
+    if (li != null) ends.push({ y: Y(l.pts[li]), x: X(li), name: l.short || l.name });
   }
   ends.sort((a, b) => a.y - b.y); for (let i = 1; i < ends.length; i++) if (ends[i].y - ends[i - 1].y < 12) ends[i].y = ends[i - 1].y + 12;  // labels never overlap
   out += ends.map(e => `<text x="${e.x + 6}" y="${e.y + 4}" class="lbl">${esc(e.name)}</text>`).join('');
-  return out + '</svg>' + `<p class="legend">${lines.map(l => `<span><i style="background:${l.color}"></i>${esc(l.name)}</span>`).join('')}</p>`;
+  return out + '</svg>' + `<p class="legend">${lines.map(l => `<span><i style="background:${l.color}${l.dash ? ';opacity:.6' : ''}"></i>${esc(l.name)}${l.dash ? ' (stippellijn)' : ''}</span>`).join('')}</p>`;
 }
 V.historiek = async (el) => {
   const hm = D.matches.filter(m => matchOk(m, { team: false, season: false }));
   const pm = played(hm);
   const seasons = [...new Set(hm.map(m => m.s))].sort(bySeason);
   const S = seasonAgg(pm).get('') || new Map();
-  const P = f => seasons.map(s2 => ({ x: seasonName(s2), y: S.get(s2) ? f(S.get(s2), s2) : null }));
+  const curS = (D.meta.seasons.find(x => x.cur) || {}).id, inPlay = seasons.includes(curS) && D.matches.some(m => m.s === curS && !m.pl && m.d >= today());
+  const P = f => seasons.map(s2 => ({ x: seasonName(s2), y: S.get(s2) ? f(S.get(s2), s2) : null, n: S.get(s2)?.n, cur: inPlay && s2 === curS }));
   const refMarks = [{ x: '2013-14', t: 'Straffen worden geregistreerd vanaf 2013-14' }];
   const charts = [
-    ['Clubs', P(o => o.clubs.size), { fmt: v => nl(v, 0) }],
-    ['Spelers in opstellingen', P(o => o.pl.size || null), { fmt: v => nl(v, 0), note: 'Enkel spelers in een opstelling; oude seizoenen hebben minder opstellingen.' }],
-    ['Scheidsrechters', P(o => o.refs.size || null), { fmt: v => nl(v, 0), note: 'Seizoenen zonder waarde: scheidsrechters (nog) niet in de data.' }],
-    ['Forfaits', P(o => o.ff), { fmt: v => nl(v, 0) }],
-    ...TREND.map(([id, t2, f, o]) => [t2, P(f), id === 'straf' ? { ...o, marks: refMarks } : o]),
+    ['Clubs', P(o => o.clubs.size), { fmt: v => nl(v, 0), cnt: true }],
+    ['Spelers in opstellingen', P(o => o.pl.size || null), { fmt: v => nl(v, 0), cnt: true, note: 'Enkel spelers in een opstelling; oude seizoenen hebben minder opstellingen.' }],
+    ['Scheidsrechters', P(o => o.refs.size || null), { fmt: v => nl(v, 0), cnt: true, note: 'Geregistreerd vanaf 2013-14; seizoenen zonder waarde: (nog) niet in de data.' }],
+    ['Forfaits', P(o => o.ff), { fmt: v => nl(v, 0), cnt: true }],
+    ...TREND.map(([id, t2, f, o]) => [t2, P(f), id === 'straf' ? { ...o, marks: refMarks } : id === 'ploegen' ? { ...o, cnt: true } : o]),
   ];
   // series compared: same key figure, one line per division (all seasons; the phase filter applies, the series filter not)
   const cm = played(D.matches.filter(m => m.fase !== 'beker' && (!F.fases.size || F.fases.has(m.fase))));
@@ -1523,7 +1832,7 @@ V.historiek = async (el) => {
   const cmpTbl = `<details class="cov info"><summary>Toon als tabel</summary><div class="scroll"><table><thead><tr><th class="l">Seizoen</th>${cmpLines.map(l => `<th>${esc(l.name)}</th>`).join('')}</tr></thead><tbody>${cSeasons.map((s2, i) => `<tr><td class="l">${esc(seasonName(s2))}</td>${cmpLines.map(l => `<td>${l.pts[i] == null ? '–' : esc((metric[3].fmt || (v => nl(v, 1)))(l.pts[i]))}</td>`).join('')}</tr>`).join('')}</tbody></table></div></details>`;
   const cmpCard = `<div class="card"><h3>Reeksen vergelijken</h3>${cap('Eén kerncijfer per seizoen, met een lijn per reeks (D1 tot D4 en dames). Zo zie je of een evolutie in heel het Belgische floorball speelt of in één reeks. Reeksen met weinig matchen (bv. de eerste damesseizoenen) schommelen sterker. De reeksfilter geldt hier niet, de fasefilter wel.')}
     <div class="tools"><label class="muted" for="cmpm">Kerncijfer</label><select id="cmpm">${TREND.map(([id, t2]) => `<option value="${id}">${esc(t2)}</option>`).join('')}</select></div>
-    ${multiLine(cSeasons.map(seasonName), cmpLines, { fmt: metric[3].fmt || (v => nl(v, 1)) })}${metric[3].note ? `<p class="muted" style="margin:2px 0 0;font-size:12px">${metric[3].note}</p>` : ''}${cmpTbl}</div>`;
+    ${multiLine(cSeasons.map(seasonName), cmpLines, { fmt: metric[3].fmt || (v => nl(v, 1)), cur: inPlay ? cSeasons.indexOf(curS) : -1 })}${metric[3].note ? `<p class="muted" style="margin:2px 0 0;font-size:12px">${metric[3].note}</p>` : ''}${cmpTbl}</div>`;
   // champions: per season and series (senior and women series): winner of the last title play-off match, otherwise 1st of the official standings
   const champ = [];
   const serSel = F.series.size ? [...F.series] : ['Adults D1', 'Adults', 'Women'];
@@ -1553,7 +1862,7 @@ V.historiek = async (el) => {
   const clubSeasons = new Map(); for (const [s2, o] of S) for (const c of o.clubs) clubSeasons.set(c, (clubSeasons.get(c) || 0) + 1);
   const rec = (lab, val, m) => `<div><span class="muted">${lab}</span><b>${val}</b>${m ? `<span class="muted">${dstr(m.d)} · ${esc(teamName(m.h))} – ${esc(teamName(m.a))}</span>` : ''}</div>`;
   el.innerHTML = `<p class="note">Historiek over <b>alle seizoenen</b> in de databank; de filters Niveau, Reeks en Fase gelden wel, de seizoen- en periodefilter niet. Een sprong in een lijn kan ook een registratiewijziging zijn (bv. straffen pas vanaf 2013-14, scheidsrechters stapsgewijs aangevuld) en niet altijd een echte verandering.</p>
-  <div class="card"><h3>Trends per seizoen</h3>${cap(`Elke lijn is één kerncijfer per seizoen over ${F.series.size ? esc([...F.series].join(', ')) : 'alle gekozen reeksen samen'}. Ga met de muis over een punt voor de waarde. Kies een reeks bovenaan om één competitie te volgen.`)}<div class="lc">${charts.map(([t2, pts, o]) => `<div><h4>${esc(t2)}</h4>${lineChart(pts, o)}</div>`).join('')}</div></div>
+  <div class="card"><h3>Trends per seizoen</h3>${cap(`${inPlay ? `Het lopende seizoen (${esc(seasonName(curS))}) is een open bolletje met een stippellijn: totalen zoals clubs, spelers en forfaits zijn pas vergelijkbaar als het seizoen af is. ` : ''}Elke lijn is één kerncijfer per seizoen over ${F.series.size ? esc([...F.series].join(', ')) : 'alle gekozen reeksen samen'}. Ga met de muis over een punt voor de waarde. Kies een reeks bovenaan om één competitie te volgen.`)}<div class="lc">${charts.map(([t2, pts, o]) => `<div><h4>${esc(t2)}</h4>${lineChart(pts, o)}</div>`).join('')}</div></div>
   ${cmpCard}
   <div class="card"><h3>Kampioenen</h3>${cap(`Per seizoen het podium van ${esc(serSel.join(', '))} (kies een reeks om een andere reeks te zien).`)}${ct.html}
   ${titles.size ? `<h3 style="margin-top:14px">Titels per ploeg</h3>${bars([...titles].sort((a, b) => b[1] - a[1]).map(([n, v]) => ({ n, v })), { fmt: v => v + (v === 1 ? ' titel' : ' titels'), top: 12 })}` : ''}
@@ -1569,7 +1878,7 @@ V.historiek = async (el) => {
 let exportRows = null;
 let renderSeq = 0;
 async function render() {
-  const seq = ++renderSeq;
+  const seq = ++renderSeq, startHash = location.hash;
   const h = (location.hash || '#overzicht').slice(1).split('?')[0];
   view = V[h] ? h : 'overzicht';
   $$('#tabs a').forEach(a => a.toggleAttribute('aria-current', false) || (a.getAttribute('href') === '#' + view && a.setAttribute('aria-current', 'page')));
@@ -1579,6 +1888,12 @@ async function render() {
   if (seq !== renderSeq) return;
   exportRows = null;
   try { await V[view](el); } catch (err) { console.error(err); el.innerHTML = `<div class="empty">Er ging iets mis bij het tekenen van deze weergave: ${esc(err.message)}</div>`; }
+  // chart points with details: shown below the chart on hover, focus or tap (a tooltip alone does not work on touch)
+  $$('#main [data-t]').forEach(x => { const show = () => { const t = x.closest('.card')?.querySelector('.mtip'); if (t) t.textContent = x.dataset.t; }; x.addEventListener('click', show); x.addEventListener('focus', show); x.addEventListener('mouseenter', show); });
+  // a link opened or a tab clicked while this view was being drawn wins: do not write the old state over it
+  if (seq !== renderSeq || location.hash !== startHash) return;
+  // a link to a match (…?m=id) opens its report, with the details of its season
+  if (matchId && (!$('#dlg').classList.contains('open') || shownMatch !== matchId)) { const mm = D.matches.find(x => x.id === matchId); if (mm) { await ensureSeasons([mm.s]); if (seq === renderSeq) openMatch(matchId); } else matchId = null; }
   syncUrl();
   const at = $('#tabs a[aria-current]'); if (at && at.scrollIntoView && innerWidth < 900) { const nav = $('#tabs'); nav.scrollLeft = at.offsetLeft - (nav.clientWidth - at.offsetWidth) / 2; }
 }
@@ -1594,8 +1909,22 @@ function stateQuery() {
   if (F.ffField) p.set('ff', '1'); if (F.rel) p.set('pm', '1');
   if (view === 'speler' && profileId) p.set('p', profileId);
   if (view === 'scheidsrechters' && refId) p.set('sr', refId);
+  if (view === 'scheidsrechters' && duoId) p.set('duo', duoId);
+  if (matchId) p.set('m', matchId);
+  const L = LOCAL[view] && LOCAL[view]();
+  if (L) { if (L.st.q) p.set('q', L.st.q); if (L.st.min != null && L.st.min !== L.def) p.set('min', L.st.min); }
+  if (view === 'straffen' && sortState.penCode?.c) p.set('code', sortState.penCode.c);
+  if (view === 'clubs' && sortState.club?.id) p.set('club', sortState.club.id);
+  const T = MAIN_TABLE[view] && sortState[MAIN_TABLE[view]()];
+  if (T && T.key && T.key !== T.def) p.set('o', (T.dir > 0 ? '' : '-') + T.key);
   return p.toString();
 }
+// per view: the local search and minimum, and the main table (its sort order is part of the link)
+const LOCAL = { matchen: () => sortState.matchen && { st: sortState.matchen }, spelers: () => sortState.sp && { st: sortState.sp, def: F.rel ? 5 : 1 },
+  keepers: () => sortState.kp && { st: sortState.kp, def: 30 }, scheidsrechters: () => sortState.refFilter && { st: sortState.refFilter, def: 5 } };
+const MAIN_TABLE = { spelers: () => 'spelers' + (F.rel ? 'R' : ''), keepers: () => 'keepers' + (F.rel ? 'R' : ''), ploegen: () => 'ploegen' + (F.rel ? 'R' : ''), scheidsrechters: () => 'refs' };
+// link to another tab with the same filters (no local search, sort or open match)
+function filterHash(v) { const p = new URLSearchParams(stateQuery()); for (const k of ['p', 'sr', 'duo', 'm', 'q', 'min', 'code', 'club', 'o']) p.delete(k); const q = p.toString(); return '#' + v + (q ? '?' + q : ''); }
 function syncUrl() { const q = stateQuery(); const want = '#' + view + (q ? '?' + q : ''); if (location.hash !== want) history.replaceState(null, '', want); }
 function readUrl() {
   const h = location.hash.slice(1), i = h.indexOf('?'); if (i < 0) return;
@@ -1608,11 +1937,21 @@ function readUrl() {
   F.from = +p.get('van') || 0; F.to = +p.get('tot') || 0; F.ffField = p.get('ff') === '1'; F.rel = p.get('pm') === '1';
   if (+p.get('p')) { profileId = +p.get('p'); store.set('profile', profileId); }
   refId = +p.get('sr') || null;
+  duoId = /^\d+-\d+$/.test(p.get('duo') || '') ? p.get('duo') : null;
+  matchId = +p.get('m') || null;
+  const v = (h.slice(0, i) || 'overzicht'), q = p.get('q') || '', mn = p.get('min');
+  const init = { matchen: () => sortState.matchen || (sortState.matchen = { page: 0, q: '', only: 'all' }), spelers: () => sortState.sp || (sortState.sp = { q: '', min: F.rel ? 5 : 1 }),
+    keepers: () => sortState.kp || (sortState.kp = { min: 30 }), scheidsrechters: () => sortState.refFilter || (sortState.refFilter = { min: 5, q: '' }) }[v];
+  if (init) { const st = init(); if ('q' in st || q) st.q = q.slice(0, 80); if (mn != null && isFinite(+mn)) st.min = Math.max(0, Math.min(10000, +mn)); }
+  if (v === 'straffen' && p.get('code')) (sortState.penCode || (sortState.penCode = {})).c = p.get('code').slice(0, 12);
+  if (v === 'clubs' && +p.get('club')) (sortState.club || (sortState.club = {})).id = +p.get('club');
+  const o = p.get('o'), tid = MAIN_TABLE[v] && MAIN_TABLE[v]();
+  if (o && tid && /^-?[a-z0-9]{1,12}$/i.test(o)) sortState[tid] = { ...(sortState[tid] || {}), key: o.replace(/^-/, ''), dir: o.startsWith('-') ? -1 : 1 };
 }
 addEventListener('claude:export', e => { const t = $('#main table'); if (exportRows && t) e.detail.setRows('#' + t.id, exportRows()); });
 
 // ---------- test hook (used by the automated tests; harmless for visitors)
-window.__fb = { D, F, structNote, openMatch: id => openMatch(id), refStats: ms => refStats(ms), niveauOf, officialSort, filtered, played, teamTable, playerStats, teamEventStats, coverage, stateStats, timeline, seasonRows, clubOfTeam, flowRows: ms => flowTable(ms).rows, endOfSeason, prizes, nextMove, knockout, seasonName, teamName, onFilter: () => onFilter(), render: () => render() };
+window.__fb = { D, F, structNote, openMatch: id => openMatch(id), refStats: ms => refStats(ms), niveauOf, officialSort, filtered, played, teamTable, playerStats, teamEventStats, coverage, stateStats, timeline, seasonRows, clubOfTeam, flowRows: ms => flowTable(ms).rows, endOfSeason, prizes, nextMove, knockout, seasonName, teamName, csvSafe, penTotals, penEvo, penCat, onFilter: () => onFilter(), render: () => render() };
 
 // ---------- boot
 (async () => {
@@ -1654,7 +1993,7 @@ window.__fb = { D, F, structNote, openMatch: id => openMatch(id), refStats: ms =
     W.fase = multiSelect($('#dd-fase'), { label: 'lb-fase', allText: 'Alle fases', set: F.fases, search: false, options: faseOptions, onChange: onFilter });
     const fi = $('#from'), ti = $('#to');
     const syncDates = () => { fi.value = F.from ? toIso(F.from) : ''; ti.value = F.to ? toIso(F.to) : ''; };
-    syncDates();
+    syncDates(); syncDatesFn = syncDates; globalSearch();
     fi.onchange = () => { F.from = toInt(fi.value); onFilter(); }; ti.onchange = () => { F.to = toInt(ti.value); onFilter(); };
     $$('#presets button').forEach(b => b.onclick = () => {
       const [lo, hi] = seasonRange(); const p = b.dataset.p;

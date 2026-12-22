@@ -2,6 +2,99 @@
  "uitleg": "Versielog. Voeg bovenaan een nieuwe versie toe; 'issues' verwijst naar de nummers van de werkpunten die ermee afgewerkt zijn.",
  "versies": [
   {
+   "versie": "1.9.0",
+   "datum": "2026-12-22",
+   "issues": [],
+   "wijzigingen": [
+    "Nieuw – Straffen per seizoen: heatmap met vergelijkbare categorieën (kleine bankstraf, grote bankstraf, persoonlijke straf, matchstraf 1/technische, matchstraf) of de 12 meest gegeven strafcodes, per 100 matchen of als aantal; nieuwe IFF-spelregeledities zijn gemarkeerd.",
+    "Nieuw – Evolutie per 100 matchen als lijngrafiek, met de spelregeledities als verticale lijn.",
+    "Nieuw – Scheidsrechters: verwacht aantal straffen per match (zelfde seizoen en reeks, gewogen) en het absolute verschil naast het relatieve; label 'klein' en waarschuwing onder 20 matchen met strafregistratie.",
+    "Nieuw – Scheidsrechtersprofiel: lijngrafiek per seizoen tegenover verwacht, met verwacht en verschil in de seizoenstabel.",
+    "Nieuw – Duo-profielen (klik op een duo; deelbare link), met links naar beide scheidsrechters.",
+    "Nieuw – CSV-export van de scheidsrechters- en duolijst voor het scheidsrechterscomité: samengevatte cijfers, één match telt één keer per scheidsrechter of duo, geen contactgegevens.",
+    "Technisch – Methodologie aangevuld: strafcategorieën en de benadering voor matchstraf 1 vóór 2022."
+   ],
+   "tests": [
+    "24 controles voor 1.9.0, met onafhankelijke herberekening van 'verwacht per match' en sommen die kloppen met het totaal aantal straffen",
+    "41 browsercontroles in de CI (nieuw: strafcategorieën tellen op tot hetzelfde totaal, verschil per match bij scheidsrechters); 18 controles voor 1.8.0; axe-core: 0 fouten; XSS en gsm opnieuw"
+   ],
+   "beperkingen": [
+    "Matchstraf 1 vóór 2022 bij de technische matchstraf zetten is een benadering.",
+    "Straffen worden niet aan één van beide scheidsrechters toegeschreven; de cijfers zijn geen beoordeling.",
+    "Codelijsten voor de edities 2010 en 2026 zijn nog niet bevestigd."
+   ]
+  },
+  {
+   "versie": "1.8.0",
+   "datum": "2026-12-22",
+   "issues": [],
+   "wijzigingen": [
+    "Nieuw – Globale zoekbalk bovenaan: spelers (met laatste ploeg en seizoen), scheidsrechters, ploegen en clubs; zonder accenten, met toetsenbord te bedienen.",
+    "Nieuw – Deelbare links: een match (m=), een scheidsrechter of duo, en de zoekterm, het minimum, de sortering, de strafcode en de club staan in de link. Knop 'Kopieer link naar deze match' in het verslag.",
+    "Nieuw – Matchverslag: scoregrafiek met tijdas 0-20-40-60′, periodes en verlenging, verschil op de y-as, goals en straffen als markers; aanraken toont tijd, stand en speler.",
+    "Nieuw – Vooruitblik bij nog te spelen matchen: vorm, punten en goals per match dit seizoen en de eerdere onderlinge duels. Geen voorspelling of winstkans. Scheidsrechters: 'nog niet bekend' i.p.v. 'niet geregistreerd'.",
+    "Nieuw – Ploegen: grafiek aanval tegenover verdediging (goals voor en tegen per match, met de gemiddelden van de selectie).",
+    "Nieuw – Overzicht: de kerncijfers zijn links naar het tabblad met dezelfde filters.",
+    "Verbetering – Filters: de knop toont de gekozen reeksen of ploegen; een omgekeerde periode wordt omgewisseld; 'Alle zichtbare' en 'Filter wissen' met uitleg.",
+    "Toegankelijkheid – Rijen openen met Enter of spatie, zichtbare focus, details bij aanraken in plaats van enkel tooltips. Gecontroleerd met axe-core (WCAG 2 A/AA), licht en donker."
+   ],
+   "tests": [
+    "18 controles voor de nieuwe functies (zoeken, links, matchgrafiek, vooruitblik, filters, toetsenbord)",
+    "axe-core op alle hoofdtabbladen in licht en donker: 0 fouten",
+    "Volledige regressie (zie 1.9.0)"
+   ],
+   "beperkingen": [
+    "Gegroepeerde navigatie getest en niet ingevoerd: de tabbladen blijven.",
+    "Het datumveld volgt de taal van de browser (bv. mm/dd/jjjj).",
+    "Getest op geëmuleerde gsm's (360, 390 en 768 px), niet op echte toestellen."
+   ]
+  },
+  {
+   "versie": "1.7.3",
+   "datum": "2026-12-22",
+   "issues": [],
+   "wijzigingen": [
+    "Nieuw – Pagina Methodologie: per maatstaf de definitie, de noemer, wat er met forfaits gebeurt en wat 'niet geregistreerd' betekent. Elke maatstaf heeft één definitie voor alle tabbladen.",
+    "Statistische correctie – Klassement: het onderlinge resultaat geldt pas als de fase geen nog te spelen matchen meer heeft; zolang er matchen komen beslist het doelsaldo, zoals de federatie. Nu 181 van de 185 fases identiek; de 4 afwijkingen staan met uitleg bij de fase en op de pagina Methodologie.",
+    "Statistische correctie – Niet geregistreerd is geen nul, ook in de wedstrijdlog van spelers en keepers, de ploegentabel en de straffentabel (per match gedeeld door de matchen met strafregistratie). CSV-exports laten die cellen leeg.",
+    "Statistische correctie – Scheidsrechters gebruiken dezelfde basis als de strafcijfers: een forfait met matchverslag telt mee.",
+    "Nieuw – Status per match: gespeeld, forfait, forfait met verslag, forfait vooraf geregistreerd, nog te spelen of nog geen uitslag (in de lijsten en het matchverslag).",
+    "Nieuw – Historiek: het lopende seizoen is een open bolletje met stippellijn (totalen nog niet vergelijkbaar), meer jaartallen op de as, aantal matchen in de tooltip.",
+    "Nieuw – Zoeken houdt geen rekening met accenten en hoofdletters ('sebastien' vindt 'Sébastien'). Correctielijst voor beschadigde namen (config/naamcorrecties.json; enkel bevestigde correcties).",
+    "Privacy – Personen met dezelfde initialen krijgen een vast volgnummer, bv. 'S. V. (2)'. De privacyverklaring belooft geen anonimiteit (de federatie toont dezelfde matches).",
+    "Technisch – Versiepagina: soort per wijziging, websiteversie, schemaversie, laatste update en laatste historische aanvulling.",
+    "Technisch – Browsertests in de publicatie-workflow: alle tabbladen op desktop en gsm met XSS-namen, dezelfde cijfers op elk tabblad, 'niet geregistreerd' i.p.v. 0, subpagina's. Publicatie enkel als ze slagen."
+   ],
+   "tests": [
+    "36 pipeline-tests (nieuw: verwijderde persoon nergens in de bestanden, volgnummers bij gelijke initialen)",
+    "38 browsercontroles in de CI",
+    "Klassementvolgorde tegenover de federatie: 181/185",
+    "Bestaande suites: filters en tabbladen (63), deelbare links en profielen (40), eindstand (14), consistentie (18)"
+   ],
+   "beperkingen": [
+    "Referentiedatasets met handmatig bevestigde uitkomsten wachten op controle door een mens.",
+    "Uitgesteld of afgelast is niet te onderscheiden: de bron heeft geen veld."
+   ]
+  },
+  {
+   "versie": "1.7.2",
+   "datum": "2026-12-22",
+   "issues": [],
+   "wijzigingen": [
+    "Nieuw – Straffen: kaart 'Per soort fout: wie en welke ploeg'. Kies een strafcode en zie welke spelers die het vaakst kregen en welke ploegen het grootste aandeel hebben, ook per 10 matchen en relatief tegenover hun eigen straffen.",
+    "Statistische correctie – Straffen: één definitie op alle tabbladen (alle straffen in matchen met strafregistratie, forfaits mét verslag inbegrepen). Overzicht, Straffen en Arbitrage tonen nu hetzelfde aantal straffen en matchen; de straffen per periode tellen op tot het totaal (met verlenging en 'zonder tijdstip').",
+    "Statistische correctie – Niet geregistreerd is geen nul: straffen, PIM, PPG, SHG, GWG en MVP tonen '–' waar de verslagen ze niet bevatten (bv. vóór 2013-14). Per match wordt gedeeld door de matchen waarin het wél geregistreerd werd.",
+    "Statistische correctie – Een forfait dat de federatie al vóór de matchdatum registreerde, telt mee in het klassement maar niet meer als laatste speeldag, vorm of recente uitslag. In Matchen staat het bij de kalender als 'forfait, vooraf geregistreerd'.",
+    "Statistische correctie – Ploegen: 'PP-goals/straf' als verhouding (stond als percentage) en 'BP %' vervangen door 'PP-tegengoals/straf', met de beperkingen in de uitleg. 'Deelname' heet nu geregistreerde deelname.",
+    "Bugfix – Arbitrage: verouderde zin dat scheidsrechtersnamen niet getoond worden, aangepast.",
+    "Bugfix – Een weergave die nog aan het laden was, kon een net geopende link overschrijven.",
+    "Technisch – Belasting van de federatieserver verlaagd: één verzoek tegelijk, max. 1 per seconde, langere pauze als de server traag antwoordt, Retry-After gerespecteerd, stop na 8 fouten op rij, herkenbare User-Agent en een logregel met aantallen en antwoordtijden. Dagelijks max. 300 historische matchen; grotere aanvullingen enkel manueel (max. 4.000).",
+    "Privacy – CSV-exports: cellen die met = + - @ beginnen worden als tekst bewaard (geen formules in Excel). De build waarschuwt als beheerder of contact niet ingevuld zijn; de privacyverklaring toont zonder JavaScript geen verzonnen rechtsgrond.",
+    "Roadmap – Alle punten uit de review van v1.7.1 nagekeken en ingepland (ROADMAP.md, werkpunten met acceptatiecriteria).",
+    "Getest – 34 pipeline-tests; browsertests: consistentie tussen tabbladen (4 selecties), nul vs. niet geregistreerd, vooraf geregistreerde forfaits, CSV, alle bestaande tests (klassement, filters, gsm, XSS)."
+   ]
+  },
+  {
    "versie": "1.7.1",
    "datum": "2026-12-21",
    "issues": [],
@@ -12,7 +105,8 @@
     "Scheidsrechters: per update worden nu 4.000 oudere matchen aangevuld (was 1.500); met 'scheidsrechters_aanvullen' = 10000 gaat alles in één run.",
     "Duidelijke waarschuwing in het tabblad en profiel Scheidsrechters zolang seizoenen nog onvolledig zijn, met per seizoen hoeveel matchen al scheidsrechters hebben.",
     "Een verwijderde persoon wordt als scheidsrechter weggelaten in plaats van als 'verwijderde speler' getoond.",
-    "Overzicht: 'Ploegen in vorm' en 'Topschutters per reeks' tonen het meest recente seizoen van de selectie. Over meerdere seizoenen verschenen anders ploegen met hun laatste matchen van jaren geleden (bv. Waterloo Lions White en Speedhoc Brussels in D1)."
+    "Overzicht: 'Ploegen in vorm' en 'Topschutters per reeks' tonen het meest recente seizoen van de selectie. Over meerdere seizoenen verschenen anders ploegen met hun laatste matchen van jaren geleden (bv. Waterloo Lions White en Speedhoc Brussels in D1).",
+    "Duidelijke disclaimer bovenaan de startpagina en in de voettekst: geen garantie op juistheid, officieel is enkel de federatie, cijfers met zorg interpreteren, geen beoordeling van personen. Volledige tekst in de privacyverklaring (nu 'Privacyverklaring en disclaimer')."
    ]
   },
   {
