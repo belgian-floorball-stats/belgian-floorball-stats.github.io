@@ -102,6 +102,29 @@ def main():
                             pass
                     bad = pg.query_selector_all("#main img, #main script, #main iframe, #main [onerror], #main [onload], #dlg-c img, #dlg-c [onerror], a[href^='javascript']")
                     check(f"{vw}px {tab}: geen geïnjecteerde elementen", not bad, len(bad))
+                # team dashboard (one team selected): every part, with XSS team and player names
+                pg.goto(url + "index.html#ploegen?s=1%2C2")
+                pg.reload()
+                drawn(pg)
+                pg.locator("#main tr.click").first.click()
+                pg.wait_for_selector(".subtabs", timeout=20000)
+                for k in ("overzicht", "aanval", "verdediging", "verloop", "evolutie", "kalender", "tegenstanders", "historiek"):
+                    pg.click(f"[data-dt={k}]")
+                    pg.wait_for_timeout(300)
+                    bad = pg.query_selector_all("#main img, #main script, #main iframe, #main [onerror], #main [onload]")
+                    if bad:
+                        check(f"{vw}px ploegprofiel {k}: geen geïnjecteerde elementen", False, len(bad))
+                check(f"{vw}px ploegprofiel: alle onderdelen getekend", pg.locator("[data-dt=historiek][aria-selected=true]").count() == 1)
+                # comparison of two teams
+                pg.click("#dall")
+                pg.wait_for_selector("#cmpcard", timeout=20000)
+                pg.select_option("#cmpcard [data-ci='0']", index=1)
+                pg.wait_for_timeout(300)
+                pg.select_option("#cmpcard [data-ci='1']", index=2)
+                pg.wait_for_timeout(300)
+                check(f"{vw}px vergelijking: tabel met twee ploegen", pg.locator("#cmpcard table.cmpt").count() == 1)
+                bad = pg.query_selector_all("#main img, #main script, #main [onerror], #main [onload]")
+                check(f"{vw}px vergelijking: geen geïnjecteerde elementen", not bad, len(bad))
                 ov = pg.evaluate("document.documentElement.scrollWidth - innerWidth")
                 check(f"{vw}px: geen JS-fouten", not errs, errs[:3])
                 check(f"{vw}px: geen CSP-meldingen", not csp, csp[:2])
@@ -127,6 +150,20 @@ def main():
             text("spelers?s=1")
             col = pg.evaluate("(() => { const h = [...document.querySelectorAll('#main table thead th')].map(x => x.innerText.trim()); const i = h.indexOf('PIM'); return [...document.querySelectorAll('#main table tbody tr')].map(r => r.children[i].innerText.trim()); })()")
             check("2011-12 spelers: PIM als – (niet geregistreerd)", col and all(v == "–" for v in col), col)
+            text("ploegen?s=2")
+            cons = pg.evaluate("""(() => { const ms = __fb.filtered(), tt = __fb.teamTable(ms, false); let bad = [];
+              for (const t of tt) { const A = __fb.aggGames(__fb.teamGames(t.name, ms));
+                if (A.gp !== t.gp || A.w !== t.w || A.d !== t.d || A.l !== t.l || A.pts !== t.pts) bad.push(t.name);
+                const ffGames = __fb.teamGames(t.name, ms).filter(g => !g.sport); const fGf = ffGames.reduce((a, g) => a + g.gf, 0), fGa = ffGames.reduce((a, g) => a + g.ga, 0);
+                if (A.gf + fGf !== t.gf || A.ga + fGa !== t.ga) bad.push(t.name + ' goals'); }
+              return [tt.length, bad]; })()""")
+            check("ploegprofiel: W-G-V, punten en goals gelijk aan de ploegentabel (forfaits apart)", cons[0] > 0 and not cons[1], cons)
+            inv = pg.evaluate("""(() => { let n = 0, bad = 0; for (const m of __fb.played(__fb.D.matches)) { const st = __fb.strength(m); if (!st) continue; n++;
+                let t = 0; for (const g of st.segs) { if (g.from !== t || g.h < 3 || g.h > 5 || g.a < 3 || g.a > 5) bad++; t = g.to; } if (Math.abs(t - st.end) > 0) bad++; }
+              return [n, bad]; })()""")
+            check("numerieke sterkte: aaneensluitend van begin tot einde, 3 tot 5 veldspelers", inv[0] > 0 and inv[1] == 0, inv)
+            check("schoten op doel enkel waar keepertegengoals kloppen", pg.evaluate("""__fb.played(__fb.D.matches).every(m => { const s = __fb.shotsOnGoal(m); if (!s) return true;
+              return [0, 1].every(k => s.sog[1 - k] == null || s.ga[k] === (k ? m.hs : m.as) || s.ga[k] <= (k ? m.hs : m.as)); })"""))
             check("CSV: formule geneutraliseerd", pg.evaluate("__fb.csvSafe('=1+1')") == "'=1+1")
             text("straffen?s=2")
             pe = pg.evaluate("(() => { const ms = __fb.filtered(), S = __fb.penEvo(ms), PT = __fb.penTotals(ms); let n = 0, m = 0, cat = 0; for (const o of S.values()) { n += o.n; m += o.m; for (const v of o.cat.values()) cat += v; } return [n, m, cat, PT.n, PT.matches]; })()")

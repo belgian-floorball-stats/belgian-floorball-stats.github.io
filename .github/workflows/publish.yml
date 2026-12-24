@@ -60,16 +60,18 @@ jobs:
           /tmp/pw/bin/pip install --quiet --disable-pip-version-check "playwright==1.63.0"
           /tmp/pw/bin/python -m playwright install --with-deps chromium > /dev/null
           /tmp/pw/bin/python tests/browser_test.py
-      - name: Gegevens ophalen, controleren en site opbouwen
+      - name: Gegevens ophalen (niet bij een push), controleren en site opbouwen
         env:
           VERBORGEN_SPELERS: ${{ secrets.VERBORGEN_SPELERS }}   # secret: wordt nooit in de logs getoond
           GITHUB_TOKEN: ${{ github.token }}   # alleen-lezen (contents, issues); enkel gebruikt voor api.github.com
           FULL: ${{ inputs.volledige_opbouw && '--full' || '' }}
+          # een push (nieuwe code) publiceert met de bestaande data: nul verzoeken naar de federatie
+          ZONDER_UPDATE: ${{ github.event_name == 'push' && '--zonder-update' || '' }}
           SEIZOENEN: ${{ inputs.seizoenen }}
           BFF_MIN_INTERVAL: "1.0"  # at most 1 request per second, also for a full build
           # scheidsrechters van oudere matchen worden per run stapsgewijs aangevuld (meest recente eerst)
           BFF_REF_BATCH: ${{ inputs.scheidsrechters_aanvullen || '300' }}
-        run: python3 scripts/build_site.py $FULL --seizoenen "$SEIZOENEN" --out _site
+        run: python3 scripts/build_site.py $FULL $ZONDER_UPDATE --seizoenen "$SEIZOENEN" --out _site
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: _site

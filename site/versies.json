@@ -2,6 +2,67 @@
  "uitleg": "Versielog. Voeg bovenaan een nieuwe versie toe; 'issues' verwijst naar de nummers van de werkpunten die ermee afgewerkt zijn.",
  "versies": [
   {
+   "versie": "2.1.0",
+   "datum": "2026-12-23",
+   "issues": [],
+   "wijzigingen": [
+    "Nieuw – Ploegdashboard: kies één ploeg (klik in Ploegen of via de ploegfilter) en je krijgt een profiel met de onderdelen Overzicht, Aanval, Verdediging, Wedstrijdverloop, Evolutie, Kalender, Tegenstanders en Historiek. Het gekozen seizoen staat centraal; de historiek staat apart.",
+    "Nieuw – Overzicht: positie, W-G-V, punten en % van het maximum, goals, vorm 5/10 en huidige reeks, schoten op doel, afwerking, reddingspercentage, strafminuten, volgende match. Tabel \"Tegenover de competitie\" met rang, competitiegemiddelde, verschil, vorig seizoen, laatste 5 tegenover ervoor en optioneel vóór/na een datum.",
+    "Nieuw – Aanval: goals per match en per periode, % geassisteerd, PP/SH/strafbalgoals, aantal doelpuntenmakers, matchen met ≥3/5/7 goals of zonder goal, spreiding van het scoren (aandeel top 1/3/5, effectief aantal schutters).",
+    "Nieuw – Verdediging: tegengoals en schoten tegen, reddingspercentage, clean sheets, ≤1/2/3 en ≥5 tegengoals, en een scatterplot schoten tegen × reddingspercentage (ook op de algemene Ploegen-pagina).",
+    "Nieuw – Evolutie: één grafiek per gekozen cijfer, per match, voortschrijdend 3/5/10, per maand of cumulatief, met het competitiegemiddelde als referentie.",
+    "Nieuw – Ploegen vergelijken: twee tot vier ploegen naast elkaar met percentielbalken, optioneel met het gemiddelde, de leider, de beste aanval of de beste verdediging; in de deelbare link.",
+    "Verbetering – Minimumdrempels per analyse instelbaar (matchen met schotgegevens, schoten); waarden eronder grijs met het label \"klein\"."
+   ],
+   "tests": [
+    "13 controles met echte data (kerncijfers = ploegentabel, reddingspercentage op totalen, schoten enkel bij kloppende keepergegevens, voortschrijdend op totalen, rang en percentiel, links, jeugd zonder namen, vorig seizoen, forfaits)",
+    "Browsertests in de CI: alle onderdelen van het ploegprofiel en de vergelijking met XSS-namen op desktop en gsm, consistentie met de ploegentabel (50/50)",
+    "Alle bestaande testreeksen; toegankelijkheid (axe-core) en gsm"
+   ],
+   "beperkingen": [
+    "Powerplay- en boxplaypercentage, scoretoestanden per tussenstand en comebacks volgen in pakket B (2.2).",
+    "Spelers en opstellingen per ploeg volgen in pakket C (2.4).",
+    "Schotcijfers bestaan pas vanaf 2020-21."
+   ]
+  },
+  {
+   "versie": "2.0.0",
+   "datum": "2026-12-23",
+   "issues": [],
+   "wijzigingen": [
+    "Technisch – Een push met nieuwe code publiceert de site met de bestaande gepubliceerde data: geen enkel verzoek naar de federatie (vastgelegd in de code, een verzoek faalt dan meteen). Data-updates blijven op het schema en via de manuele knop. De tijd van de laatste data-update blijft behouden.",
+    "Technisch – Gedeelde rekenlaag per match: schoten op doel (reddingen + tegengoals van de keepers van de tegenstander, enkel waar die kloppen met de uitslag), scoretoestand per seconde en numerieke sterkte uit de straftijden. Alle ploegcijfers zijn sommen over deze matchgegevens.",
+    "Technisch – Reconstructie van de numerieke sterkte getoetst aan de PP/SH-markering van de federatie: 92,7% van de PP-goals herkend (vanaf 2021-22: 95-97%), 97,8% van de niet-gemarkeerde goals bij gelijke sterkte. Nog niet als PP % getoond.",
+    "Technisch – Elk ploegcijfer kent zijn eigen dekking (n/N matchen) en wordt zo getoond."
+   ],
+   "tests": [
+    "Unittests: publicatie zonder data-update doet nul verzoeken en laat de data ongewijzigd; de blokkering weigert elk verzoek (38/38)",
+    "Browsertest: numerieke sterkte aaneensluitend met 3 tot 5 veldspelers; schoten enkel bij kloppende keepergegevens"
+   ],
+   "beperkingen": [
+    "Uitgestelde straffen en een keeper vervangen door een veldspeler staan niet in de bron.",
+    "30% van de gereconstrueerde powerplaygoals heeft geen PP-markering van de federatie; vermoedelijk ontbrekende markeringen."
+   ]
+  },
+  {
+   "versie": "1.9.1",
+   "datum": "2026-12-23",
+   "issues": [],
+   "wijzigingen": [
+    "Correctie – Erelijst van een ploeg: een plaats die ontbreekt in de prijzenlijst van de federatie (of er fout in staat) maar in Klassement wel als podium getoond wordt, staat nu ook in de erelijst, met een sterretje. Voorbeeld: Juventus Floorball Club Bianconeri, kampioen Adults D2 2022-23 (de federatie vermeldt daar de D1-ploeg van de club).",
+    "Correctie – Eindplaats in 'Seizoen per seizoen' en de kampioenentabel in Historiek volgen hetzelfde podium; in Historiek blijven de officiële tweede en derde plaats en de topschutter erbij staan.",
+    "Verbetering – Een podium dat enkel uit een onafgewerkte competitie afgeleid is (bv. de stopgezette coronaseizoenen 2019-20 en 2020-21, of U10) telt niet als titel in de erelijst. De eindstandkaart en Historiek vermelden het aantal matchen zonder uitslag."
+   ],
+   "tests": [
+    "Erelijst nagekeken voor Bianconeri, Juventus Floorball Club, Cannonieri en TMD Aalst",
+    "Alle afgeleide podia opgelijst en nagekeken op matchen zonder uitslag",
+    "Browsertests 41/41, bestaande suites opnieuw"
+   ],
+   "beperkingen": [
+    "Een afgeleide plaats blijft afgeleid: de prijzenlijst van de federatie is de officiële bron."
+   ]
+  },
+  {
    "versie": "1.9.0",
    "datum": "2026-12-22",
    "issues": [],

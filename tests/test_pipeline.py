@@ -563,6 +563,41 @@ class PipelineTest(unittest.TestCase):
         man = read(os.path.join(out, "data"), "manifest.json")
         self.assertEqual(man["schema"], build_site.SCHEMA)
 
+    def test_publish_without_data_update(self):
+        """A push publishes new code with the published data: not one request, same data, same update time."""
+        prev = self.published()
+        out = os.path.join(self.tmp, "_site")
+        def refuse(*a, **k):
+            raise AssertionError("verzoek naar de federatie in een publicatie zonder data-update")
+        bff.get = refuse
+        argv = sys.argv
+        try:
+            sys.argv = ["build_site.py", "--prev-dir", prev, "--out", out, "--config", self.cfg, "--zonder-update"]
+            quiet(build_site.main)
+        finally:
+            sys.argv = argv
+            bff.OFFLINE[0] = False
+        d = os.path.join(out, "data")
+        self.assertEqual(read(d, "meta.json").get("built"), "2026-12-20T06:17:00+01:00")  # time of the last data update
+        for n in os.listdir(prev):
+            if n == "matches.json" or re.match(r"s\d+\.json$", n):
+                self.assertEqual(read(d, n), read(prev, n), n)
+        with self.assertRaises(SystemExit):  # never together with fetching
+            sys.argv = ["build_site.py", "--prev-dir", prev, "--out", out, "--config", self.cfg, "--zonder-update", "--full"]
+            try:
+                quiet(build_site.main)
+            finally:
+                sys.argv = argv
+                bff.OFFLINE[0] = False
+
+    def test_offline_guard_blocks_requests(self):
+        bff.OFFLINE[0] = True
+        try:
+            with self.assertRaises(bff.ApiError):
+                self._orig("public_season_getall.php", {"x": "geen-cache"})
+        finally:
+            bff.OFFLINE[0] = False
+
 class ApiClientTest(unittest.TestCase):
     """bff.get against a local HTTP server: backoff on temporary errors, immediate stop on refusal."""
 

@@ -827,8 +827,12 @@ function endOfSeason0(tid) {
   const teams = [...new Set(sm.filter(m => m.fase !== 'promdeg').flatMap(m => [teamName(m.h), teamName(m.a)]))];
   const moves = teams.map(n => ({ n, mv: nextMove(n, s.season) })).filter(x => x.mv);
   if (final && !po.length && podium.some(Boolean) && final.slice(0, 3).some((x, i) => podium[i] && x.name !== podium[i])) final = null;  // the league order contradicts the official podium: show no ranking
-  return { s, tid, P, podium, podSrc, src, final, moves, open, ko, season: s.season };
+  const unplayed = regs.reduce((a, x) => a + x.rm.filter(m => !m.pl && !m.ff).length, 0);  // past regular matches without a result (e.g. a stopped season)
+  return { s, tid, P, podium, podSrc, src, final, moves, open, ko, season: s.season, unplayed };
 }
+// place (0-2) of a team on the podium for the honours: official, or filled from the results in a series for which the
+// federation published prizes. A podium derived where it published nothing (stopped COVID seasons, U10) is no title.
+function honourPlace(e, name) { const i = e.podium.indexOf(name); return i >= 0 && (e.podSrc[i] === 'officieel' || (e.P && !e.unplayed)) ? i : -1; }
 function eosCard(e) {
   const medal = ['🥇', '🥈', '🥉'];
   const pod = e.podium.some(Boolean) ? `<div class="podium">${e.podium.map((n, i) => n ? `<div><span aria-hidden="true">${medal[i]}</span> <span class="muted">${['Kampioen', 'Tweede', 'Derde'][i]}${e.src === 'deels officieel' && e.podSrc[i] === 'afgeleid' ? ' (afgeleid)' : ''}</span><b>${esc(n)}</b></div>` : '').join('')}</div>` : '';
@@ -841,7 +845,7 @@ function eosCard(e) {
     ...(e.final.some(x => x.how) ? [{ k: 'how', h: 'Plaats bepaald door', l: true, sort: false, m: false }] : []),
     { k: 'reg', h: 'Regulier', title: 'Plaats na de reguliere competitie', f: r => r.reg ? r.reg + 'e' : '–', sort: false },
     { k: 'mv', h: 'Volgend seizoen', l: true, m: true, f: r => moveTag(r.mv) || '<span class="muted">–</span>', sort: false }], e.final, { limit: 40, stack: false });
-  const note = `<p class="note">${e.src === 'officieel' ? 'Podium, topschutter en beste keeper: officieel, uit de prijzenlijst van de federatie.' : e.src === 'deels officieel' ? 'Podium deels officieel (prijzenlijst van de federatie); de plaats met “afgeleid” ontbreekt in die lijst of klopt er niet en is afgeleid uit de uitslagen.' : e.src ? `Podium ${esc(e.src)}; de federatie publiceerde voor deze reeks geen podium.` : ''} ${e.final && e.final.some(x => x.how.startsWith('play-offs')) ? 'Plaatsen na het podium: play-offploegen eerst, daarna de reguliere competitie.' : ''} “Volgend seizoen” is vastgesteld uit de reeks waarin de ploeg het volgende seizoen effectief speelt: dat omvat promotie en degradatie, maar ook vrijwillige keuzes, inschrijvingen en herindelingen van de reeksen.</p>`;
+  const note = `<p class="note">${e.src === 'officieel' ? 'Podium, topschutter en beste keeper: officieel, uit de prijzenlijst van de federatie.' : e.src === 'deels officieel' ? 'Podium deels officieel (prijzenlijst van de federatie); de plaats met “afgeleid” ontbreekt in die lijst of klopt er niet en is afgeleid uit de uitslagen.' : e.src ? `Podium ${esc(e.src)}; de federatie publiceerde voor deze reeks geen podium.` : ''} ${e.final && e.final.some(x => x.how.startsWith('play-offs')) ? 'Plaatsen na het podium: play-offploegen eerst, daarna de reguliere competitie.' : ''} ${e.unplayed && !e.open ? `<b>${e.unplayed} match${e.unplayed === 1 ? '' : 'en'} van de reguliere competitie zonder uitslag</b> (afgelast of stopgezet seizoen?): een afgeleide plaats is dan geen officiële titel. ` : ''}“Volgend seizoen” is vastgesteld uit de reeks waarin de ploeg het volgende seizoen effectief speelt: dat omvat promotie en degradatie, maar ook vrijwillige keuzes, inschrijvingen en herindelingen van de reeksen.</p>`;
   return { html: `<div class="card eos"><h3>Eindstand ${esc(e.s.norm)} · ${esc(seasonName(e.season))}${e.src === 'officieel' ? ' <span class="tag">officieel podium</span>' : e.src === 'deels officieel' ? ' <span class="tag">podium deels officieel</span>' : ''}</h3>${pod}${aw ? `<p style="margin:6px 0 0">${aw}</p>` : ''}${tbl ? tbl.html : mvTxt}${note}</div>`, bind: el => { if (tbl) tbl.bind(el); } };
 }
 function koCard(rm) {
@@ -959,6 +963,7 @@ function gfgaCard(tt) {
     <p class="note">Ploegen met minstens 3 matchen in de selectie; forfaits tellen als 0-5 zoals in het klassement. ${series > 1 ? '<b>Je selectie bevat meerdere reeksen:</b> kies één reeks om ploegen van hetzelfde niveau te vergelijken. ' : ''}Waarden ook in de tabel hierboven (Voor/Tegen, "Per match").</p></div>`;
 }
 V.ploegen = async (el) => {
+  if (F.teams.size === 1) return teamDashboard(el, [...F.teams][0]);
   const ms = filtered();
   const tt = teamTable(ms); const ev = teamEventStats(ms);
   for (const t of tt) { const e = ev.get(t.name) || {}; Object.assign(t, { pen: e.pen || 0, pim: e.pim || 0, ppg: e.ppg || 0, drawn: e.drawn || 0, taken: e.taken || 0, ppga: e.ppga || 0, shg: e.shg || 0, sa: e.sa || 0, sv: e.sv || 0, evm: e.evm || 0, pseas: e.seas ? e.seas.size : 0 }); t.gd = t.gf - t.ga; t.ppp = t.drawn ? t.ppg / t.drawn : null; t.pkv = t.taken ? t.ppga / t.taken : null; t.ppm = t.gp ? t.pts / t.gp : 0; t.svp = t.sa ? t.sv / t.sa : null; t.sapm = e.svm ? t.sa / e.svm : null; t.nseas = t.seasons.size; t.ppct = t.gp ? t.pts / (2 * t.gp) : null; }
@@ -975,18 +980,20 @@ V.ploegen = async (el) => {
     { k: 'pim', h: 'Strafmin.', asc: true, rel: 'pm', den: 'evm' }, { k: 'svp', h: 'Redd. %', f: r => r.svp == null ? '–' : nl(r.svp * 100, 1) + '%' },
     { k: 'sapm', h: 'Schoten tegen/M', asc: true, f: r => r.sapm == null ? '–' : nl(r.sapm, 1) },
   ]);
+  const cmp = compareCard(ms);
   const t = table('ploegen' + (F.rel ? 'R' : ''), cols, tt, { key: F.rel ? 'ppm' : 'pts', click: r => { F.teams.clear(); F.teams.add(r.name); W.team.summary(); onFilter(); } });
   const per = tt.filter(x => x.gf).sort((a, b) => F.rel ? (b.gf / b.gp) - (a.gf / a.gp) : b.gf - a.gf); const nSel = selSeasons(ms);
   const nSeas = new Set(played(ms).map(m => m.s)).size;
   const uneven = nSeas > 1 && tt.some(x => x.nseas < nSeas);
   el.innerHTML = covNote(ms, ['pen', 'sv']) + `<div class="tools">${relToggle()}<button class="btn" id="cp">Kopieer als CSV</button><span class="muted">Klik op een ploeg om de hele pagina op die ploeg te filteren. Dit is een analytische rangschikking over de hele selectie, geen officieel klassement (zie Klassement).</span></div>${uneven && !F.rel ? '<p class="note" style="margin:-4px 0 10px">Niet alle ploegen speelden elk seizoen van deze selectie (zie Seiz.). Kies "Per match" om eerlijk te vergelijken.</p>' : ''}<div class="card">${t.html}${REL_NOTE}</div>
+  ${cmp.html}
   ${gfgaCard(tt)}
+  ${defScatter(compTeams(ms).filter(r => !F.teams.size || F.teams.has(r.name)), null, DASH_MIN)}
   <div class="grid2"><div class="card"><h3>Goals per periode <small>voor (donker) en tegen (licht)${F.rel ? ', per match' : ''}</small></h3>${cap('Gescoorde (donker) en tegendoelpunten (licht) per ploeg; rechts de goals voor per periode.')}${bars(per.map(x => { const d = F.rel ? x.gp : 1; return { n: x.name, v: (x.per[0] + x.per[1] + x.per[2]) / d, v2: (x.pga[0] + x.pga[1] + x.pga[2]) / d, x, d, sub: ctx(x.gp, x.nseas, nSel) }; }), { fmt: (v, i) => [0, 1, 2].map(k => `${k + 1}e ${F.rel ? nl(i.x.per[k] / i.d, 2) : i.x.per[k]}`).join(' · ') })}</div>
   <div class="card"><h3>Strafminuten${F.rel ? ' per match' : ''}</h3>${cap('Strafminuten per ploeg, enkel uit matchen met strafregistratie (vanaf 2013-14).')}${bars([...tt].filter(x => x.evm).map(x => ({ n: x.name, v: F.rel ? x.pim / x.evm : x.pim, sub: ctx(x.evm, x.pseas, selSeasons(ms, true)) })).sort((a, b) => b.v - a.v), { fmt: v => F.rel ? nl(v, 1) : v })}</div></div>`;
   const fl = flowTable(ms); const hh = h2hBlock(ms);
-  if (F.teams.size === 1) el.insertAdjacentHTML('afterbegin', teamProfile([...F.teams][0]));
   el.insertAdjacentHTML('beforeend', `<div class="card"><h3>Wedstrijdverloop</h3>${cap('Hoe ploegen omgaan met voorsprong en achterstand: wie scoort eerst, wat levert dat op, en wat gebeurt er in de slotfase en in nipte matchen.')}${fl.html}<p class="note">1e goal = matchen waarin de ploeg de eerste goal maakte (enkel matchen met tijdstippen). W na 1e = winstpercentage in die matchen. Pnt na 0-1 = punten per match nadat de tegenstander eerst scoorde (2 = altijd gewonnen). Na 2 per. = stand na twee periodes: winst % bij voorsprong, punten per match bij achterstand. Nipt = eindscore met hoogstens 1 goal verschil (W-G-V). Slot = goals voor en tegen in de laatste 5 minuten van de 3e periode. Getal tussen haakjes = aantal matchen.</p></div>${hh.html}`);
-  t.bind(el); fl.bind(el); hh.bind(el); bindRel(el); $('#cp').onclick = () => copyCsv(cols, tt).then(() => $('#cp').textContent = 'Gekopieerd', () => $('#cp').textContent = 'Kopiëren mislukt');
+  t.bind(el); fl.bind(el); hh.bind(el); cmp.bind(el); bindRel(el); $('#cp').onclick = () => copyCsv(cols, tt).then(() => $('#cp').textContent = 'Gekopieerd', () => $('#cp').textContent = 'Kopiëren mislukt');
 };
 
 function teamProfile(name) {
@@ -1001,17 +1008,19 @@ function teamProfile(name) {
   // season by season: series and position in the last phase it played
   const bySeason = new Map(); for (const x of res) { const k = x.m.s + '|' + x.m.t; if (!bySeason.has(k)) bySeason.set(k, []); bySeason.get(k).push(x); }
   const path = [...bySeason.values()].map(arr => { const m0 = arr[arr.length - 1].m; const rm = D.matches.filter(m => m.r === m0.r); const tab = m0.fase === 'beker' ? [] : officialSort(teamTable(rm, false), rm); const i = tab.findIndex(t => t.name === name);
-    const e = m0.fase === 'beker' ? null : endOfSeason(m0.t), P = e?.P, medal = P ? ['1', '2', '3'].find(k => P[k] != null && teamName(P[k]) === name) : null, fin = e?.final?.find(x => x.name === name);
-    return { s: m0.s, ser: serMap.get(m0.t)?.norm || '', fase: faseLabel(m0), pos: i >= 0 ? `${i + 1}/${tab.length}` : '', end: medal ? ['🥇 kampioen', '🥈 2e', '🥉 3e'][medal - 1] : fin ? `${fin.pos}e` : '', mv: nextMove(name, m0.s), gp: arr.length, pts: arr.reduce((a, x) => a + (x.r === 'W' ? 2 : x.r === 'D' ? 1 : 0), 0) }; }).filter(x => x.ser !== 'Cup');
-  const honours = (Array.isArray(D.meta.prijzen) ? D.meta.prijzen : []).filter(x => /^[123]$/.test(String(x[1])) && teamName(+x[2]) === name).map(x => ({ k: String(x[1]), ser: serMap.get(+x[0]) })).filter(x => x.ser).sort((a, b) => seasonYear(b.ser.season) - seasonYear(a.ser.season));
+    const e = m0.fase === 'beker' ? null : endOfSeason(m0.t), pi = e ? honourPlace(e, name) : -1, medal = pi >= 0 ? String(pi + 1) : null, fin = e?.final?.find(x => x.name === name);
+    return { s: m0.s, ser: serMap.get(m0.t)?.norm || '', fase: faseLabel(m0), pos: i >= 0 ? `${i + 1}/${tab.length}` : '', end: medal ? ['🥇 kampioen', '🥈 2e', '🥉 3e'][medal - 1] + (e.podSrc[pi] === 'afgeleid' ? '*' : '') : fin ? `${fin.pos}e` : '', mv: nextMove(name, m0.s), gp: arr.length, pts: arr.reduce((a, x) => a + (x.r === 'W' ? 2 : x.r === 'D' ? 1 : 0), 0) }; }).filter(x => x.ser !== 'Cup');
+  const honours = [...new Set(D.matches.filter(m => teamName(m.h) === name || teamName(m.a) === name).map(m => m.t))]
+    .map(t => { const e = endOfSeason(t), i = e ? honourPlace(e, name) : -1; return i < 0 ? null : { k: String(i + 1), ser: serMap.get(t), der: e.podSrc[i] !== 'officieel' }; })
+    .filter(x => x && x.ser).sort((a, b) => seasonYear(b.ser.season) - seasonYear(a.ser.season) || a.k - b.k);
   const last10 = res.slice(-10);
   const rec = (lab, val, m) => `<div><span class="muted">${lab}</span><b>${val}</b>${m ? `<span class="muted">${dstr(m.d)} · ${esc(teamName(m.h))} – ${esc(teamName(m.a))}</span>` : ''}</div>`;
   return `<div class="card"><h3>Ploegprofiel: ${esc(name)} <small>alle seizoenen in de databank</small></h3>${cap('Vorm, reeksen en records van deze ploeg over haar hele geschiedenis, los van de seizoenfilter.')}
   <p style="margin:0 0 10px">Vorm (laatste 10, oudste → recentste): ${last10.map(x => resPill(x.r)).join(' ')}</p>
   <div class="rec">${rec('Langste winstreeks', ws.n, ws.m)}${rec('Langste reeks zonder verlies', unb)}${rec('Langste verliesreeks', ls.n, ls.m)}${bigW ? rec('Grootste overwinning', `${bigW.f}-${bigW.a}`, bigW.m) : ''}${bigL ? rec('Zwaarste nederlaag', `${bigL.f}-${bigL.a}`, bigL.m) : ''}${rec('Matchen in de databank', all.length)}</div>
-  ${honours.length ? `<p style="margin:12px 0 0"><span class="muted">Erelijst (officieel):</span> ${honours.map(x => `${['🥇', '🥈', '🥉'][x.k - 1]} ${esc(x.ser.norm)} ${esc(seasonName(x.ser.season))}`).join(' · ')}</p>` : ''}
+  ${honours.length ? `<p style="margin:12px 0 0"><span class="muted">Erelijst:</span> ${honours.map(x => `${['🥇', '🥈', '🥉'][x.k - 1]} ${esc(x.ser.norm)} ${esc(seasonName(x.ser.season))}${x.der ? '*' : ''}`).join(' · ')}${honours.some(x => x.der) ? '<br><small class="muted">* afgeleid uit de uitslagen: deze plaats ontbreekt in de prijzenlijst van de federatie of klopt er niet, zoals bij de eindstand in Klassement. Seizoenen waarvoor de federatie geen prijzen publiceerde (zoals de stopgezette coronaseizoenen) tellen niet mee.</small>' : ''}</p>` : ''}
   <h3 style="margin-top:14px">Seizoen per seizoen</h3>${cap('Reeks, plaats in de laatste fase die de ploeg dat seizoen speelde, eindplaats (na play-offs) en de reeks van het volgende seizoen.')}
-  <div class="scroll"><table><thead><tr><th class="l">Seizoen</th><th class="l">Reeks</th><th class="l">Laatste fase</th><th>Plaats</th><th>Eindplaats</th><th class="l">Volgend seiz.</th><th>M</th><th>Pnt/M</th></tr></thead><tbody>${path.sort((a, b) => bySeason2(b.s, a.s)).map(x => `<tr><td class="l">${esc(seasonName(x.s))}</td><td class="l">${esc(x.ser)}</td><td class="l">${esc(x.fase || 'reguliere competitie')}</td><td>${esc(x.pos || '–')}</td><td>${esc(x.end || '–')}</td><td class="l">${moveTag(x.mv) || '–'}</td><td>${x.gp}</td><td>${nl(x.pts / x.gp, 2)}</td></tr>`).join('')}</tbody></table></div></div>`;
+  <div class="scroll"><table><thead><tr><th class="l">Seizoen</th><th class="l">Reeks</th><th class="l">Laatste fase</th><th>Plaats</th><th>Eindplaats</th><th class="l">Volgend seiz.</th><th>M</th><th>Pnt/M</th></tr></thead><tbody>${path.sort((a, b) => bySeason2(b.s, a.s)).map(x => `<tr><td class="l">${esc(seasonName(x.s))}</td><td class="l">${esc(x.ser)}</td><td class="l">${esc(x.fase || 'reguliere competitie')}</td><td>${esc(x.pos || '–')}</td><td>${esc(x.end || '–')}</td><td class="l">${moveTag(x.mv) || '–'}</td><td>${x.gp}</td><td>${nl(x.pts / x.gp, 2)}</td></tr>`).join('')}</tbody></table></div>${path.some(x => x.end.endsWith('*')) ? '<p class="note">* afgeleid uit de uitslagen: deze plaats ontbreekt in de prijzenlijst van de federatie.</p>' : ''}</div>`;
 }
 const bySeason2 = (a, b) => seasonYear(a) - seasonYear(b);
 function flowTable(ms) {
@@ -1801,7 +1810,7 @@ function multiLine(xs, lines, { fmt = v => nl(v, 1), cur = -1, marks = [] } = {}
     let seg = []; l.pts.forEach((v, i) => { if (v == null || !isFinite(v) || i === cur) { if (seg.length) segs.push(seg); seg = []; } else seg.push([X(i), Y(v)]); }); if (seg.length) segs.push(seg);
     if (cur > 0 && isFinite(l.pts[cur]) && l.pts[cur] != null && isFinite(l.pts[cur - 1]) && l.pts[cur - 1] != null) out += `<line x1="${X(cur - 1)}" y1="${Y(l.pts[cur - 1])}" x2="${X(cur)}" y2="${Y(l.pts[cur])}" stroke="${l.color}" stroke-width="2" stroke-dasharray="3 3"/>`;
     out += segs.map(sg => sg.length > 1 ? `<polyline points="${sg.map(p => p.map(q => q.toFixed(1)).join(',')).join(' ')}" fill="none" stroke="${l.color}" stroke-width="2"${l.dash ? ' stroke-dasharray="6 4"' : ''}/>` : '').join('');
-    out += l.pts.map((v, i) => v == null || !isFinite(v) ? '' : `<circle cx="${X(i).toFixed(1)}" cy="${Y(v).toFixed(1)}" r="3.5" fill="${i === cur ? 'var(--panel)' : l.color}" stroke="${i === cur ? l.color : 'var(--panel)'}" stroke-width="${i === cur ? 2 : 1.5}"><title>${esc(l.name)} ${esc(xs[i])}${i === cur ? ' (lopend seizoen)' : ''}: ${esc(fmt(v))}</title></circle>`).join('');
+    out += l.flat ? '' : l.pts.map((v, i) => v == null || !isFinite(v) ? '' : `<circle cx="${X(i).toFixed(1)}" cy="${Y(v).toFixed(1)}" r="3.5" fill="${i === cur ? 'var(--panel)' : l.color}" stroke="${i === cur ? l.color : 'var(--panel)'}" stroke-width="${i === cur ? 2 : 1.5}"><title>${esc(l.name)} ${esc(xs[i])}${i === cur ? ' (lopend seizoen)' : ''}: ${esc(fmt(v))}</title></circle>`).join('');
     const li = l.pts.map((v, i) => v == null || !isFinite(v) ? -1 : i).filter(i => i >= 0).pop();
     if (li != null) ends.push({ y: Y(l.pts[li]), x: X(li), name: l.short || l.name });
   }
@@ -1838,7 +1847,9 @@ V.historiek = async (el) => {
   const serSel = F.series.size ? [...F.series] : ['Adults D1', 'Adults', 'Women'];
   for (const s2 of seasons) for (const sn of serSel) {
     const sm = pm.filter(m => m.s === s2 && serMap.get(m.t)?.norm === sn); if (!sm.length) continue;
-    const P = [...new Set(sm.map(m => m.t))].map(prizes).find(x => x && x[1] != null);
+    const e = [...new Set(sm.map(m => m.t))].map(endOfSeason).find(x => x && x.P && x.podium[0]);
+    if (e && e.podSrc[0] !== 'officieel') { champ.push({ s: s2, season: seasonName(s2), ser: sn, who: e.podium[0], r2: e.podium[1] || '', r3: e.podium[2] || '', sc: e.P.S.map(playerName).join(', '), how: 'deels officieel: kampioen afgeleid uit de uitslagen (ontbreekt in de prijzenlijst)' }); continue; }
+    const P = e ? e.P : null;
     if (P) { champ.push({ s: s2, season: seasonName(s2), ser: sn, who: teamName(P[1]), r2: P[2] != null ? teamName(P[2]) : '', r3: P[3] != null ? teamName(P[3]) : '', sc: P.S.map(playerName).join(', '), how: 'officieel (federatie)' }); continue; }
     const po = sm.filter(m => m.fase === 'playoffs' && !m.ff);
     let who = '', how = '';
@@ -1848,7 +1859,8 @@ V.historiek = async (el) => {
       const r = resFor(fin, 0); if (r !== 'D') { who = teamName(r === 'W' ? fin.h : fin.a); how = `play-offs: ${teamName(fin.h)} – ${teamName(fin.a)} ${fin.hs}-${fin.as} (${dstr(fin.d)})`; }
     }
     if (!who) { const reg = sm.filter(m => m.fase === 'regulier'); const pool = reg.length ? reg : sm.filter(m => m.fase !== 'beker' && m.fase !== 'promdeg'); const byR = new Map(); pool.forEach(m => byR.set(m.r, (byR.get(m.r) || 0) + 1)); const rid = [...byR].sort((a, b) => b[1] - a[1])[0]?.[0]; if (rid != null) { const rm = D.matches.filter(m => m.r === rid); const tab = officialSort(teamTable(rm, false), rm); if (tab.length) { who = tab[0].name; const open = rm.some(m => !m.pl), curS = D.meta.seasons.find(x => x.cur)?.id === s2; how = `1e in het klassement (${tab[0].pts} pnt)${open ? (curS ? ' – seizoen nog bezig' : ' – seizoen niet volledig afgewerkt') : ''}${!po.length && sm.some(m => m.fase === 'playoffs') ? '' : ''}`; } } }
-    if (who) champ.push({ s: s2, season: seasonName(s2), ser: sn, who, r2: '', r3: '', sc: '', how: 'afgeleid: ' + how });
+    const unpl = D.matches.filter(m => m.s === s2 && serMap.get(m.t)?.norm === sn && m.fase === 'regulier' && !m.pl && !m.ff && m.d < today()).length;
+    if (who) champ.push({ s: s2, season: seasonName(s2), ser: sn, who, r2: '', r3: '', sc: '', how: 'afgeleid: ' + how + (unpl ? ` – let op: ${unpl} match${unpl === 1 ? '' : 'en'} zonder uitslag, geen officiële titel` : '') });
   }
   const ct = table('champ', [{ k: 'season', h: 'Seizoen', l: true, v: r => seasonYear(r.s) }, { k: 'ser', h: 'Reeks', l: true }, { k: 'who', h: 'Kampioen', l: true, b: true },
     { k: 'r2', h: 'Tweede', l: true }, { k: 'r3', h: 'Derde', l: true }, { k: 'sc', h: 'Topschutter', l: true }, { k: 'how', h: 'Bron', l: true }], champ, { key: 'season', limit: 60, stack: false });
@@ -1915,6 +1927,8 @@ function stateQuery() {
   if (L) { if (L.st.q) p.set('q', L.st.q); if (L.st.min != null && L.st.min !== L.def) p.set('min', L.st.min); }
   if (view === 'straffen' && sortState.penCode?.c) p.set('code', sortState.penCode.c);
   if (view === 'clubs' && sortState.club?.id) p.set('club', sortState.club.id);
+  if (view === 'ploegen' && F.teams.size === 1 && sortState.dash && sortState.dash.tab !== 'overzicht') p.set('pt', sortState.dash.tab);
+  if (view === 'ploegen' && F.teams.size !== 1 && sortState.cmp) { if (sortState.cmp.teams.length) p.set('cmp', sortState.cmp.teams.join('|')); if (sortState.cmp.ref.join() !== 'avg') p.set('ref', sortState.cmp.ref.join(',') || '-'); }
   const T = MAIN_TABLE[view] && sortState[MAIN_TABLE[view]()];
   if (T && T.key && T.key !== T.def) p.set('o', (T.dir > 0 ? '' : '-') + T.key);
   return p.toString();
@@ -1924,7 +1938,7 @@ const LOCAL = { matchen: () => sortState.matchen && { st: sortState.matchen }, s
   keepers: () => sortState.kp && { st: sortState.kp, def: 30 }, scheidsrechters: () => sortState.refFilter && { st: sortState.refFilter, def: 5 } };
 const MAIN_TABLE = { spelers: () => 'spelers' + (F.rel ? 'R' : ''), keepers: () => 'keepers' + (F.rel ? 'R' : ''), ploegen: () => 'ploegen' + (F.rel ? 'R' : ''), scheidsrechters: () => 'refs' };
 // link to another tab with the same filters (no local search, sort or open match)
-function filterHash(v) { const p = new URLSearchParams(stateQuery()); for (const k of ['p', 'sr', 'duo', 'm', 'q', 'min', 'code', 'club', 'o']) p.delete(k); const q = p.toString(); return '#' + v + (q ? '?' + q : ''); }
+function filterHash(v) { const p = new URLSearchParams(stateQuery()); for (const k of ['p', 'sr', 'duo', 'm', 'q', 'min', 'code', 'club', 'o', 'pt', 'cmp', 'ref']) p.delete(k); const q = p.toString(); return '#' + v + (q ? '?' + q : ''); }
 function syncUrl() { const q = stateQuery(); const want = '#' + view + (q ? '?' + q : ''); if (location.hash !== want) history.replaceState(null, '', want); }
 function readUrl() {
   const h = location.hash.slice(1), i = h.indexOf('?'); if (i < 0) return;
@@ -1945,13 +1959,489 @@ function readUrl() {
   if (init) { const st = init(); if ('q' in st || q) st.q = q.slice(0, 80); if (mn != null && isFinite(+mn)) st.min = Math.max(0, Math.min(10000, +mn)); }
   if (v === 'straffen' && p.get('code')) (sortState.penCode || (sortState.penCode = {})).c = p.get('code').slice(0, 12);
   if (v === 'clubs' && +p.get('club')) (sortState.club || (sortState.club = {})).id = +p.get('club');
+  if (v === 'ploegen') { const pt = p.get('pt'); dashState().tab = DTABS.some(x => x[0] === pt) ? pt : 'overzicht';
+    const c = cmpState(); c.teams = list('cmp', '|').slice(0, 4).map(x => x.slice(0, 80)); const r = p.get('ref'); c.ref = r == null ? ['avg'] : r.split(',').filter(x => CMP_REF.some(y => y[0] === x)); }
   const o = p.get('o'), tid = MAIN_TABLE[v] && MAIN_TABLE[v]();
   if (o && tid && /^-?[a-z0-9]{1,12}$/i.test(o)) sortState[tid] = { ...(sortState[tid] || {}), key: o.replace(/^-/, ''), dir: o.startsWith('-') ? -1 : 1 };
 }
 addEventListener('claude:export', e => { const t = $('#main table'); if (exportRows && t) e.detail.setRows('#' + t.id, exportRows()); });
 
+// =====================================================================================================
+// ---------- 2.0 shared per-match layer. Every figure of the team dashboard and the comparison is a sum over
+// these per-match facts, so the same number is computed the same way everywhere (see methodology).
+
+// shots on goal = saves + goals against of the opponent's goalkeepers (registered from 2020-21). Kept per side
+// only where those goals against add up to the goals scored (with or without empty-net goals): otherwise unknown.
+const _sog = new Map();
+function shotsOnGoal(m) {
+  if (_sog.has(m.id)) return _sog.get(m.id);
+  let res = null;
+  if (m.pl && !m.ff && m.hs != null && hasSv(m.id)) {
+    const lu = D.lu.get(m.id) || [], ev = D.ev.get(m.id) || [];
+    const en = [0, 0]; for (const e of ev) if (e[1] === 'G' && (hasCode(e[9], 'EN') || hasCode(e[9], 'WG'))) en[e[4] === m.h ? 0 : 1]++;
+    res = { sog: [null, null], sv: [null, null], ga: [null, null] };  // sog[s]: shots of side s; sv/ga[s]: keepers of side s
+    for (const s of [0, 1]) {
+      const ks = lu.filter(l => l[6] && l[1] === (s ? m.a : m.h));
+      const sv = ks.reduce((a, l) => a + l[7], 0), ga = ks.reduce((a, l) => a + l[8], 0), scored = s ? m.hs : m.as;
+      if (!ks.length || sv + ga === 0) continue;
+      if (ga === scored || ga === scored - en[1 - s]) { res.sv[s] = sv; res.ga[s] = ga; res.sog[1 - s] = sv + ga; }
+    }
+  }
+  if (D.loaded.has(m.s)) _sog.set(m.id, res);
+  return res;
+}
+
+// numerical strength, rebuilt from the timed penalties (from 2013-14). Rules (IFF): at most two penalised players of
+// a team serve at once (at least three court players stay), further penalties wait; a goal by the team with more
+// players ends the oldest running 2-minute part of the other team (2+2: its first part ends and the second starts);
+// 5 minutes and match penalties run in full; a 10-minute personal penalty does not reduce the team. A match penalty
+// without its own bench penalty at the same moment counts as 5 minutes (technical match penalty 301 from 2022: 2).
+// Not known from the source: a goalkeeper replaced by a court player, delayed penalties. Checked against the PP/SH
+// labels the federation puts on goals (see methodology).
+function penParts(e, ev) {
+  const p = String(e[8] || '');
+  if (p === 'B2') return [[120, 1]];
+  if (p === 'B2+2') return [[120, 1], [120, 1]];
+  if (p === 'B5') return [[300, 0]];
+  if (p.startsWith('MP')) {
+    const own = ev.some(x => x !== e && x[1] === 'P' && x[4] === e[4] && x[2] === e[2] && Math.abs(x[3] - e[3]) <= 5 && /^B/.test(String(x[8])));
+    return own ? null : p === 'MP' && e[9] === '301' ? [[120, 1]] : [[300, 0]];
+  }
+  return null;
+}
+const _str = new Map();
+function strength(m) {
+  if (_str.has(m.id)) return _str.get(m.id);
+  const tl = m.pl && !m.ff && D.penSeason.has(m.s) && (D.ev.get(m.id) || []).length ? timeline(m) : null;
+  let res = null;
+  if (tl) {
+    const L = periodLen(m.t), at = e => (e[2] - 1) * L + (e[2] === 4 ? e[3] : Math.min(e[3], L));
+    const ev = tl.map(x => x.e), ot = ev.filter(e => e[2] === 4);  // the order of the match report, also within one second
+    const end = ot.length ? Math.max(3 * L, ...ot.map(at)) : 3 * L;
+    const act = [[], []], q = [[], []], segs = [], goals = []; let now = 0, ok = true;
+    const n = s => 5 - Math.min(2, act[s].length);  // court players without the goalkeeper
+    const push = to => { if (to <= now) return; const last = segs[segs.length - 1]; if (last && last.h === n(0) && last.a === n(1)) last.to = to; else segs.push({ from: now, to, h: n(0), a: n(1) }); now = to; };
+    const fill = (s, t) => { while (act[s].length < 2 && q[s].length) { const p = q[s].shift(); act[s].push({ p, k: 0, start: t, end: t + p.parts[0][0] }); } };
+    const next = (s, a, t) => { if (a.k + 1 < a.p.parts.length) { a.k++; a.start = t; a.end = t + a.p.parts[a.k][0]; } else { act[s].splice(act[s].indexOf(a), 1); fill(s, t); } };
+    const advance = to => { for (;;) { let b = null; for (const s of [0, 1]) for (const a of act[s]) if (!b || a.end < b.a.end) b = { s, a }; if (!b || b.a.end > to) break; push(b.a.end); next(b.s, b.a, b.a.end); } push(to); };
+    for (const e of ev) {
+      const t = Math.min(at(e), end);
+      if (e[1] === 'P') {
+        const s = e[4] === m.h ? 0 : e[4] === m.a ? 1 : -1; if (s < 0) { ok = false; break; }
+        const parts = penParts(e, ev); if (!parts) continue;
+        advance(t); q[s].push({ parts, t }); fill(s, t);
+      } else if (e[1] === 'G' || e[1] === 'O') {
+        advance(t);
+        const s = (e[4] === m.h) !== (e[1] === 'O') ? 0 : 1, d = n(s) - n(1 - s);
+        goals.push({ e, s, t, st: d > 0 ? 'PP' : d < 0 ? 'SH' : 'ES', on: [n(0), n(1)], since: d ? t - Math.min(...act[d > 0 ? 1 - s : s].map(a => a.start)) : null });
+        if (d > 0) { const rel = act[1 - s].filter(a => a.p.parts[a.k][1]).sort((x, y) => x.start - y.start)[0]; if (rel) next(1 - s, rel, t); }
+      }
+    }
+    if (ok) {
+      advance(end);
+      const o = { segs, goals, end, ppT: [0, 0], ppOpp: [0, 0], ppG: [0, 0], shG: [0, 0] };
+      const prev = [false, false];
+      for (const g of segs) for (const s of [0, 1]) { const adv = (s ? g.a - g.h : g.h - g.a) > 0; if (adv) { o.ppT[s] += g.to - g.from; if (!prev[s]) o.ppOpp[s]++; } prev[s] = adv; }
+      for (const g of goals) { if (g.st === 'PP') o.ppG[g.s]++; else if (g.st === 'SH') o.shG[g.s]++; }
+      res = o;
+    }
+  }
+  if (D.loaded.has(m.s)) _str.set(m.id, res);
+  return res;
+}
+// agreement of the rebuilt strength with the federation's PP/SH labels (tests and methodology)
+function strengthCheck(ms) {
+  const c = { matches: 0, ppLab: 0, ppHit: 0, shLab: 0, shHit: 0, unl: 0, unlES: 0, recPP: 0, recPPlab: 0 };
+  for (const m of played(ms)) {
+    const st = strength(m); if (!st || !D.codeSeason.has(m.s)) continue;
+    c.matches++;
+    for (const g of st.goals) {
+      if (g.e[1] !== 'G') continue;
+      const pp = hasCode(g.e[9], 'PP'), sh = hasCode(g.e[9], 'SH');
+      if (pp) { c.ppLab++; if (g.st === 'PP') c.ppHit++; } else if (sh) { c.shLab++; if (g.st === 'SH') c.shHit++; } else { c.unl++; if (g.st === 'ES') c.unlES++; }
+      if (g.st === 'PP') { c.recPP++; if (pp) c.recPPlab++; }
+    }
+  }
+  return c;
+}
+
+// one team in one match: everything the dashboard adds up. sport = false for a forfeit: it counts in the
+// standings (W-D-L, points) but not in the sporting figures (goals, shots, penalties, timing).
+function teamGame(m, side) {
+  const team = side ? m.a : m.h, opp = side ? m.h : m.a, e = effScore(m), res = resFor(m, side);
+  const p = m.per || [];
+  const o = { m, side, team, opp, res, pts: res === 'W' ? 2 : res === 'D' ? 1 : 0, gf: side ? e.a : e.h, ga: side ? e.h : e.a, sport: !m.ff,
+    per: [0, 1, 2, 3].map(i => side ? (p[5 + i] || 0) : (p[i] || 0)), pa: [0, 1, 2, 3].map(i => side ? (p[i] || 0) : (p[5 + i] || 0)), hasPer: !m.ff && p.some(Boolean) };
+  if (!o.sport) return o;
+  const ev = D.ev.get(m.id) || [], lu = D.lu.get(m.id) || [];
+  const sh = shotsOnGoal(m);
+  if (sh) { o.sogF = sh.sog[side]; o.sogA = sh.sog[1 - side]; if (o.sogA != null) { o.sv = sh.sv[side]; o.gaK = sh.ga[side]; } }
+  // goal details: only when the report has every goal of this team
+  const gl = ev.filter(x => (x[1] === 'G' && x[4] === team) || (x[1] === 'O' && x[4] === opp));
+  if (gl.length === o.gf && D.codeSeason.has(m.s)) {
+    const own = gl.filter(x => x[1] === 'G');
+    o.gd = { assisted: own.filter(x => x[6]).length, pp: own.filter(x => hasCode(x[9], 'PP')).length, sh: own.filter(x => hasCode(x[9], 'SH')).length,
+      ps: own.filter(x => hasCode(x[9], 'PS')).length, scorers: new Set(own.map(x => x[5]).filter(Boolean)), pointers: new Set(own.flatMap(x => [x[5], x[6]]).filter(Boolean)) };
+  }
+  if (D.penSeason.has(m.s) && ev.length) {
+    o.pim = 0; o.taken = 0; o.drawn = 0;
+    for (const x of ev) if (x[1] === 'P') { if (x[4] === team) { o.pim += penMin(x[8]); if (isBench(x[8])) o.taken++; } else if (x[4] === opp && isBench(x[8])) o.drawn++; }
+    o.ppgL = ev.filter(x => x[1] === 'G' && x[4] === team && hasCode(x[9], 'PP')).length;  // labelled by the federation
+    o.ppgaL = ev.filter(x => x[1] === 'G' && x[4] === opp && hasCode(x[9], 'PP')).length;
+  }
+  if (lu.length && seasonYear(m.s) >= 2013) { const r = lu.filter(l => l[1] === team); if (r.length >= 5) { o.roster = r.map(l => l[2]); o.players = r.length; } }
+  const st = strength(m);
+  if (st) Object.assign(o, { ppOpp: st.ppOpp[side], ppG: st.ppG[side], ppT: st.ppT[side], pkOpp: st.ppOpp[1 - side], pkGA: st.ppG[1 - side], pkT: st.ppT[1 - side], shG: st.shG[side], shGA: st.shG[1 - side] });
+  const tl = timeline(m);
+  if (tl) {
+    const L = periodLen(m.t), secs = [0, 0, 0]; let last = 0, d = 0, first = null;
+    for (const { e } of tl) {
+      if (e[1] !== 'G' && e[1] !== 'O') continue;
+      const t = e[2] >= 4 ? 3 * L : (e[2] - 1) * L + Math.min(e[3], L);
+      secs[d > 0 ? 0 : d < 0 ? 2 : 1] += Math.max(0, t - last); last = Math.max(last, t);
+      const mine = ((e[4] === m.h) !== (e[1] === 'O')) === !side; d += mine ? 1 : -1; if (first == null) first = mine;
+    }
+    secs[d > 0 ? 0 : d < 0 ? 2 : 1] += Math.max(0, 3 * L - last);
+    o.secs = secs; o.first = first;
+  }
+  return o;
+}
+function teamGames(name, ms) {
+  const out = [];
+  for (const m of played(ms)) for (const side of [0, 1]) if (teamName(side ? m.a : m.h) === name) out.push(teamGame(m, side));
+  return out.sort((a, b) => a.m.d - b.m.d || a.m.id - b.m.id);
+}
+// totals with their own denominators: every figure knows over how many matches it was computed
+function aggGames(gs) {
+  const A = { gp: gs.length, w: 0, d: 0, l: 0, pts: 0, sp: 0, gf: 0, ga: 0, per: [0, 0, 0, 0], pa: [0, 0, 0, 0], perN: 0, sogF: 0, sogFn: 0, gfSog: 0, sogA: 0, sogAn: 0, sv: 0, gaK: 0,
+    gdN: 0, ast: 0, ppL: 0, shL: 0, psL: 0, gdGoals: 0, scorersPer: 0, penN: 0, pim: 0, taken: 0, drawn: 0, ppgL: 0, ppgaL: 0, stN: 0, ppOpp: 0, ppG: 0, ppT: 0, pkOpp: 0, pkGA: 0, pkT: 0,
+    shG: 0, shGA: 0, rosterN: 0, players: 0, tlN: 0, secs: [0, 0, 0], firstN: 0, ge3: 0, ge5: 0, ge7: 0, zero: 0, cs: 0, le1: 0, le2: 0, le3: 0, ge5a: 0, wins1: 0, close: 0 };
+  for (const g of gs) {
+    if (g.res === 'W') A.w++; else if (g.res === 'D') A.d++; else A.l++;
+    A.pts += g.pts;
+    if (!g.sport) continue;
+    A.sp++; A.gf += g.gf; A.ga += g.ga;
+    if (g.gf >= 3) A.ge3++; if (g.gf >= 5) A.ge5++; if (g.gf >= 7) A.ge7++; if (!g.gf) A.zero++;
+    if (!g.ga) A.cs++; if (g.ga <= 1) A.le1++; if (g.ga <= 2) A.le2++; if (g.ga <= 3) A.le3++; if (g.ga >= 5) A.ge5a++;
+    if (Math.abs(g.gf - g.ga) <= 1) { A.close++; if (g.res === 'W') A.wins1++; }
+    if (g.hasPer) { A.perN++; for (let i = 0; i < 4; i++) { A.per[i] += g.per[i]; A.pa[i] += g.pa[i]; } }
+    if (g.sogF != null) { A.sogF += g.sogF; A.sogFn++; A.gfSog += g.gf; }
+    if (g.sogA != null) { A.sogA += g.sogA; A.sogAn++; A.sv += g.sv; A.gaK += g.gaK; }
+    if (g.gd) { A.gdN++; A.gdGoals += g.gf; A.ast += g.gd.assisted; A.ppL += g.gd.pp; A.shL += g.gd.sh; A.psL += g.gd.ps; A.scorersPer += g.gd.scorers.size; }
+    if (g.pim != null) { A.penN++; A.pim += g.pim; A.taken += g.taken; A.drawn += g.drawn; A.ppgL += g.ppgL; A.ppgaL += g.ppgaL; }
+    if (g.ppOpp != null) { A.stN++; for (const k of ['ppOpp', 'ppG', 'ppT', 'pkOpp', 'pkGA', 'pkT', 'shG', 'shGA']) A[k] += g[k]; }
+    if (g.roster) { A.rosterN++; A.players += g.players; }
+    if (g.secs) { A.tlN++; for (let i = 0; i < 3; i++) A.secs[i] += g.secs[i]; if (g.first != null) A.firstN++; }
+  }
+  return A;
+}
+// the figures compared on the dashboard, in the comparison and as percentiles. hi: a higher value is better.
+// n: matches (or shots) the figure rests on; N: matches it could have used. min: the minimum before a value is
+// used in ranks and percentiles (set per figure in the dashboard, see DASH_MIN).
+const ratio = (a, b) => b ? a / b : null;
+const TM = [
+  { k: 'ppm', n: 'Punten per match', v: A => ratio(A.pts, A.gp), cov: A => [A.gp, A.gp], f: v => nl(v, 2), hi: 1 },
+  { k: 'win', n: 'Winstpercentage', v: A => ratio(A.w, A.gp), cov: A => [A.gp, A.gp], f: v => nl(v * 100, 0) + '%', hi: 1, pct: 1 },
+  { k: 'gfm', n: 'Goals voor per match', v: A => ratio(A.gf, A.sp), cov: A => [A.sp, A.gp], f: v => nl(v, 2), hi: 1 },
+  { k: 'gam', n: 'Goals tegen per match', v: A => ratio(A.ga, A.sp), cov: A => [A.sp, A.gp], f: v => nl(v, 2), hi: 0 },
+  { k: 'gdm', n: 'Doelsaldo per match', v: A => ratio(A.gf - A.ga, A.sp), cov: A => [A.sp, A.gp], f: v => (v > 0 ? '+' : '') + nl(v, 2), hi: 1 },
+  { k: 'sogf', n: 'Schoten op doel per match', v: A => ratio(A.sogF, A.sogFn), cov: A => [A.sogFn, A.sp], f: v => nl(v, 1), hi: 1, min: 'm' },
+  { k: 'soga', n: 'Schoten op doel tegen per match', v: A => ratio(A.sogA, A.sogAn), cov: A => [A.sogAn, A.sp], f: v => nl(v, 1), hi: 0, min: 'm' },
+  { k: 'sdif', n: 'Schotensaldo per match', v: A => A.sogFn && A.sogAn ? A.sogF / A.sogFn - A.sogA / A.sogAn : null, cov: A => [Math.min(A.sogFn, A.sogAn), A.sp], f: v => (v > 0 ? '+' : '') + nl(v, 1), hi: 1, min: 'm' },
+  { k: 'fin', n: 'Afwerking (goals per schot op doel)', v: A => ratio(A.gfSog, A.sogF), cov: A => [A.sogFn, A.sp], f: v => nl(v * 100, 1) + '%', hi: 1, pct: 1, min: 's', shots: A => A.sogF },
+  { k: 'svp', n: 'Reddingspercentage', v: A => ratio(A.sv, A.sv + A.gaK), cov: A => [A.sogAn, A.sp], f: v => nl(v * 100, 1) + '%', hi: 1, pct: 1, min: 's', shots: A => A.sv + A.gaK },
+  { k: 'ppL', n: 'PP-goals per bankstraf van de tegenstander', v: A => ratio(A.ppgL, A.drawn), cov: A => [A.penN, A.sp], f: v => nl(v, 2), hi: 1 },
+  { k: 'pkL', n: 'PP-tegengoals per eigen bankstraf', v: A => ratio(A.ppgaL, A.taken), cov: A => [A.penN, A.sp], f: v => nl(v, 2), hi: 0 },
+  { k: 'pim', n: 'Strafminuten per match', v: A => ratio(A.pim, A.penN), cov: A => [A.penN, A.sp], f: v => nl(v, 1), hi: 0 },
+];
+const DASH_MIN = { m: 3, s: 50 };  // defaults: matches with shot data, shots; changeable per view (minimum list)
+const TMk = Object.fromEntries(TM.map(x => [x.k, x]));
+const covTxt = ([n, N]) => n === N ? `${n} M` : `${n}/${N} M`;
+const pctOf = (a, b) => b ? `${nl(a / b * 100, 0)}% <span class="muted">(${a}/${b})</span>` : '–';
+// a value may be ranked when it rests on enough data (minimum matches with shot data, or minimum shots)
+function enough(t, A, min) { if (t.v(A) == null) return false; if (t.min === 'm') return t.cov(A)[0] >= min.m; if (t.min === 's') return t.shots(A) >= min.s; return A.gp >= 1; }
+
+// competition of a team in the selection: the series it played (all teams, team filter ignored)
+function compOf(name, ms) {
+  const cnt = new Map(); for (const m of played(ms)) if (teamName(m.h) === name || teamName(m.a) === name) cnt.set(m.t, (cnt.get(m.t) || 0) + 1);
+  // per season the series with the most matches of this team (its league; play-off and promotion rounds are short)
+  const best = new Map(); for (const [t, n] of cnt) { const s = serMap.get(t)?.season, b = best.get(s); if (!b || n > b[1]) best.set(s, [t, n]); }
+  const ts = new Set([...best.values()].map(x => x[0]));
+  return filtered({ team: false }).filter(m => ts.has(m.t));
+}
+function compTeams(cms) {
+  const by = new Map();
+  for (const m of played(cms)) for (const side of [0, 1]) { const n = teamName(side ? m.a : m.h); if (!by.has(n)) by.set(n, []); by.get(n).push(teamGame(m, side)); }
+  return [...by].map(([name, gs]) => ({ name, gs: gs.sort((a, b) => a.m.d - b.m.d), A: aggGames(gs) }));
+}
+// rank (1 = best) and percentile ("better than x% of the other teams") of a team for one figure
+function rankOf(t, name, rows, min) {
+  const ok = rows.filter(r => enough(t, r.A, min)); const me = ok.find(r => r.name === name); if (!me) return null;
+  const v = t.v(me.A), better = ok.filter(r => r !== me && (t.hi ? t.v(r.A) > v : t.v(r.A) < v)).length, worse = ok.filter(r => r !== me && (t.hi ? t.v(r.A) < v : t.v(r.A) > v)).length;
+  return { rank: better + 1, of: ok.length, pct: ok.length > 1 ? worse / (ok.length - 1) : null };
+}
+// competition average per team-match (all goals of all teams / all their matches), never an average of averages
+function compAvg(rows) { const all = aggGames(rows.flatMap(r => r.gs)); return all; }
+
+// =====================================================================================================
+// ---------- 2.1 team dashboard (Ploegen with one team selected)
+const DTABS = [['overzicht', 'Overzicht'], ['aanval', 'Aanval'], ['verdediging', 'Verdediging'], ['verloop', 'Wedstrijdverloop'], ['evolutie', 'Evolutie'], ['kalender', 'Kalender'], ['tegenstanders', 'Tegenstanders'], ['historiek', 'Historiek']];
+function dashState() { return sortState.dash || (sortState.dash = { tab: 'overzicht', last: 0, minM: DASH_MIN.m, minS: DASH_MIN.s, ind: ['gf', 'ga', 'pts'], mode: 'r5', split: 0 }); }
+async function teamDashboard(el, name) {
+  const st = dashState(), ms = filtered();
+  { const cur = [...new Set(played(ms).map(m => m.s))].sort(bySeason).pop(), prev = D.meta.seasons.map(x => x.id).filter(x => cur != null && bySeason(x, cur) < 0).sort(bySeason).pop(); if (prev != null) { const seq0 = renderSeq; await ensureSeasons([prev]); if (seq0 !== renderSeq) return; } }
+  const cms = compOf(name, ms), rows = compTeams(cms), me = rows.find(r => r.name === name);
+  const allG = teamGames(name, ms);
+  const min = { m: st.minM, s: st.minS };
+  const youth = allG.some(g => isYouth(g.m.t));
+  const series = [...new Set(allG.map(g => serMap.get(g.m.t)?.norm).filter(Boolean))];
+  const seasons = [...new Set(allG.map(g => g.m.s))].sort(bySeason);
+  const head = `<div class="card dash-head"><p class="muted" style="margin:0"><a href="#ploegen" id="dall">← alle ploegen</a></p><h2 style="margin:4px 0">${esc(name)}</h2>
+    <p class="muted" style="margin:0 0 8px">${esc(series.join(', ') || 'geen matchen in de selectie')} · ${esc(seasons.map(seasonName).join(', '))}${allG.length ? ` · ${allG.length} matchen` : ''}</p>
+    <nav class="subtabs" role="tablist" aria-label="Onderdelen van het ploegprofiel">${DTABS.map(([k, t]) => `<button type="button" role="tab" data-dt="${k}" aria-selected="${st.tab === k}" class="${st.tab === k ? 'on' : ''}">${t}</button>`).join('')}</nav></div>`;
+  let body = '', bind = () => {};
+  if (!allG.length && st.tab !== 'historiek') body = `<div class="empty">Deze ploeg speelde geen matchen in de huidige selectie. Kies een ander seizoen of open de Historiek.</div>`;
+  else if (st.tab === 'overzicht') ({ body, bind } = dashOverview(name, allG, rows, me, min, st, ms));
+  else if (st.tab === 'aanval') ({ body, bind } = dashAttack(name, allG, rows, min, youth));
+  else if (st.tab === 'verdediging') ({ body, bind } = dashDefence(name, allG, rows, min, st));
+  else if (st.tab === 'verloop') ({ body, bind } = dashFlow(name, allG, rows, ms));
+  else if (st.tab === 'evolutie') ({ body, bind } = dashEvolution(name, allG, rows, st));
+  else if (st.tab === 'kalender') ({ body, bind } = dashCalendar(name, ms));
+  else if (st.tab === 'tegenstanders') { const hh = h2hBlock(ms); body = hh.html || '<div class="empty">Geen tegenstanders in de selectie.</div>'; bind = e => hh.bind(e); }
+  else { body = teamProfile(name) || '<div class="empty">Geen matchen van deze ploeg in de databank.</div>'; }
+  el.innerHTML = covNote(ms, ['pen', 'sv']) + head + body;
+  $('#dall', el).onclick = e => { e.preventDefault(); F.teams.clear(); W.team.summary(); onFilter(); };
+  $$('[data-dt]', el).forEach(b => b.onclick = () => { st.tab = b.dataset.dt; render(); });
+  bind(el);
+}
+// dashboard tile: value, label, coverage, optional rank and competition average
+function tile(val, lab, sub = '') { return `<div class="kpi"><div class="num">${val}</div><div class="l">${lab}${sub ? `<br><span class="muted">${sub}</span>` : ''}</div></div>`; }
+function streakNow(gs) { const r = gs.filter(g => g.m.d <= today()); if (!r.length) return ''; const last = r[r.length - 1].res; let n = 0; for (let i = r.length - 1; i >= 0 && r[i].res === last; i--) n++; let unb = 0; for (let i = r.length - 1; i >= 0 && r[i].res !== 'L'; i--) unb++; return `${n} ${last === 'W' ? (n === 1 ? 'zege' : 'zeges') : last === 'D' ? 'gelijk' : (n === 1 ? 'nederlaag' : 'nederlagen')} op rij${unb > n ? ` · ${unb} ongeslagen` : ''}`; }
+function dashOverview(name, allG, rows, me, min, st, ms) {
+  const gs = st.last ? allG.filter(g => g.m.d <= today()).slice(-st.last) : allG, A = aggGames(gs);
+  const now = allG.filter(g => g.m.d <= today());
+  const lastM = now.length ? now[now.length - 1].m : allG[allG.length - 1].m;
+  const rm = D.matches.filter(m => m.r === lastM.r), tab = lastM.fase === 'beker' ? [] : officialSort(teamTable(rm, false), rm), pos = tab.findIndex(t => t.name === name);
+  const nextM = D.matches.filter(m => !m.pl && m.d >= today() && (teamName(m.h) === name || teamName(m.a) === name)).sort((a, b) => a.d - b.d)[0];
+  const avg = compAvg(rows);
+  const pr = t => { const r = rankOf(t, name, rows, min); return r ? `${r.rank}e van ${r.of}` : ''; };
+  const form = (n) => now.slice(-n).map(g => resPill(g.res)).join(' ');
+  const tiles = [
+    tile(pos >= 0 ? `${pos + 1}<small>/${tab.length}</small>` : '–', `positie in ${esc(faseLabel(lastM) || 'het klassement')}`, pos >= 0 ? esc(serMap.get(lastM.t)?.norm || '') : ''),
+    tile(`${A.w}-${A.d}-${A.l}`, `winst-gelijk-verlies in ${A.gp} matchen`),
+    tile(`${A.pts}`, `punten · ${nl(ratio(A.pts, A.gp), 2)} per match`, A.gp ? `${nl(A.pts / (2 * A.gp) * 100, 0)}% van het maximum` : ''),
+    tile(`${A.gf}-${A.ga}`, `goals (doelsaldo ${A.gf - A.ga > 0 ? '+' : ''}${A.gf - A.ga})`, `${nl(ratio(A.gf, A.sp), 2)} voor en ${nl(ratio(A.ga, A.sp), 2)} tegen per match${A.sp < A.gp ? ` · ${A.gp - A.sp} forfait(s) niet meegeteld` : ''}`),
+    tile(form(5) || '–', 'vorm laatste 5', `laatste 10: ${now.slice(-10).reduce((a, g) => a + g.pts, 0)}/${Math.min(10, now.length) * 2} punten · ${streakNow(allG)}`),
+    tile(A.sogFn ? `${nl(A.sogF / A.sogFn, 1)}<small> – ${nl(ratio(A.sogA, A.sogAn), 1)}</small>` : '–', 'schoten op doel voor – tegen per match', A.sogFn ? covTxt([A.sogFn, A.sp]) : 'pas vanaf 2020-21 geregistreerd'),
+    tile(A.sogF ? nl(A.gfSog / A.sogF * 100, 1) + '%' : '–', 'afwerking: goals per schot op doel', A.sogF ? `${A.gfSog}/${A.sogF} schoten` : ''),
+    tile(A.sv + A.gaK ? nl(A.sv / (A.sv + A.gaK) * 100, 1) + '%' : '–', 'reddingspercentage (alle keepers samen)', A.sv + A.gaK ? `${A.sv}/${A.sv + A.gaK} schoten${A.sv + A.gaK < min.s ? ' · klein' : ''}` : ''),
+    tile(A.penN ? nl(A.pim / A.penN, 1) : '–', 'strafminuten per match', A.penN ? `${covTxt([A.penN, A.sp])} · PP-goals ${A.ppgL} · SHG ${A.shL}` : 'pas vanaf 2013-14'),
+    tile(nextM ? `${dshort(nextM.d)}` : '–', 'volgende match', nextM ? `<a href="#ploegen" data-m="${nextM.id}" class="nextm">${esc(teamName(teamName(nextM.h) === name ? nextM.a : nextM.h))}</a> (${teamName(nextM.h) === name ? 'thuis' : 'uit'})` : 'geen geplande match'),
+  ];
+  // comparison with the competition, the previous season and the recent matches
+  const seasonsSel = [...new Set(allG.map(g => g.m.s))].sort(bySeason), curS = seasonsSel[seasonsSel.length - 1];
+  const prevS = D.meta.seasons.map(x => x.id).filter(s => bySeason(s, curS) < 0).sort(bySeason).pop();
+  const prevG = prevS != null ? teamGames(name, D.matches.filter(m => m.s === prevS && seriesOk(m) && (!F.fases.size || F.fases.has(m.fase)))) : [];
+  const prevA = prevG.length ? aggGames(prevG) : null, prevSer = [...new Set(prevG.map(g => serMap.get(g.m.t)?.norm))].join(', ');
+  const sportNow = allG.filter(g => g.sport && g.m.d <= today()), l5 = aggGames(sportNow.slice(-5)), b5 = aggGames(sportNow.slice(0, -5));
+  const splitD = st.split, sa = splitD ? aggGames(allG.filter(g => g.m.d < splitD)) : null, sb = splitD ? aggGames(allG.filter(g => g.m.d >= splitD)) : null;
+  const delta = (t, a, b) => { const x = t.v(a), y = t.v(b); if (x == null || y == null) return '–'; const d = x - y, good = t.hi ? d > 0 : d < 0;
+    if (Math.abs(d) < (t.pct ? 0.0005 : 0.005)) return '≈ 0'; const s = (d > 0 ? '+' : d < 0 ? '−' : '') + (t.pct ? nl(Math.abs(d) * 100, 1) + ' %-pt' : nl(Math.abs(d), 2)); return d === 0 ? '0' : `<span class="${good ? 'up' : 'down'}" title="${good ? 'beter' : 'minder goed'}">${good ? '▲' : '▼'} ${s}</span>`; };
+  const val = (t, a) => { if (!a) return '–'; const v = t.v(a); return v == null ? '–' : t.f(v); };
+  const trs = TM.map(t => { const r = rankOf(t, name, rows, min), v = t.v(A);
+    return `<tr><td class="l" title="${esc(METHOD_TIP[t.k] || '')}">${esc(t.n)}</td><td class="b">${v == null ? '–' : t.f(v)}<br><small class="muted">${covTxt(t.cov(A))}${t.min === 's' && t.shots(A) < min.s && v != null ? ' · klein' : ''}</small></td><td>${r ? `${r.rank}/${r.of}` : '–'}</td><td>${val(t, avg)}</td><td>${delta(t, A, avg)}</td>
+      <td>${val(t, prevA)}${prevA ? `<br><small class="muted">${delta(t, A, prevA)}</small>` : ''}</td><td>${val(t, l5)}<br><small class="muted">${delta(t, l5, b5)}</small></td>${splitD ? `<td>${val(t, sa)} → ${val(t, sb)}<br><small class="muted">${delta(t, sb, sa)}</small></td>` : ''}</tr>`; }).join('');
+  const body = `<div class="tools"><label class="muted" for="dlast">Matchen</label><select id="dlast"><option value="0"${!st.last ? ' selected' : ''}>hele selectie</option><option value="10"${st.last === 10 ? ' selected' : ''}>laatste 10</option><option value="5"${st.last === 5 ? ' selected' : ''}>laatste 5</option></select><span class="muted">geldt voor de kerncijfers hieronder</span></div>
+    <div class="kpis dash">${tiles.join('')}</div>
+    <div class="card"><h3>Tegenover de competitie</h3>${cap(`Rang tussen de ${rows.length} ploegen van ${esc([...new Set(rows.flatMap(r => r.gs.map(g => serMap.get(g.m.t)?.norm)))].join(', '))} in dezelfde selectie, het competitiegemiddelde per match en de afwijking. ▲ = beter, ▼ = minder goed, rekening houdend met de richting (minder tegengoals is beter).`)}
+      <div class="tools"><label class="muted" for="dminm">Minimum matchen met schotgegevens</label><select id="dminm">${[1, 3, 5, 10].map(v => `<option${v === min.m ? ' selected' : ''}>${v}</option>`).join('')}</select>
+      <label class="muted" for="dmins">Minimum schoten</label><select id="dmins">${[0, 25, 50, 100, 200].map(v => `<option${v === min.s ? ' selected' : ''}>${v}</option>`).join('')}</select>
+      <label class="muted" for="dsplit">Vergelijk vóór/na</label><input type="date" id="dsplit" value="${splitD ? String(splitD).replace(/(\d{4})(\d\d)(\d\d)/, '$1-$2-$3') : ''}"></div>
+      <div class="scroll" tabindex="0" role="region" aria-label="Vergelijking met de competitie"><table class="cmpt"><thead><tr><th class="l">Cijfer</th><th>Ploeg</th><th>Rang</th><th>Competitie</th><th>Verschil</th><th>${prevS != null ? esc(seasonName(prevS)) : 'Vorig seizoen'}</th><th>Laatste 5<br><small>t.o.v. ervoor</small></th>${splitD ? `<th>Vóór → na<br><small>${dstr(splitD)}</small></th>` : ''}</tr></thead><tbody>${trs}</tbody></table></div>
+      <p class="note">Competitie = alle matchen van de reeks(en) van deze ploeg in de selectie; gemiddelde = alle goals, schoten of minuten gedeeld door alle matchen (geen gemiddelde van gemiddelden). Rang enkel voor ploegen met genoeg gegevens (minimum hierboven); "klein" = onder het minimum. ${prevA ? `Vorig seizoen speelde de ploeg in ${esc(prevSer)}${prevSer !== [...new Set(allG.map(g => serMap.get(g.m.t)?.norm))].join(', ') ? ': een ander niveau, dus niet rechtstreeks vergelijkbaar' : ''}. ` : 'Geen matchen van deze ploeg in het vorige seizoen. '}Forfaits tellen mee voor punten en winst, niet voor goals, schoten en straffen.</p></div>`;
+  const bind = el => {
+    $('#dlast', el).onchange = e => { st.last = +e.target.value; render(); };
+    $('#dminm', el).onchange = e => { st.minM = +e.target.value; render(); };
+    $('#dmins', el).onchange = e => { st.minS = +e.target.value; render(); };
+    $('#dsplit', el).onchange = e => { st.split = +String(e.target.value).replace(/-/g, '') || 0; render(); };
+    $$('.nextm', el).forEach(a => a.onclick = ev => { ev.preventDefault(); openMatch(+a.dataset.m); });
+  };
+  return { body, bind };
+}
+const METHOD_TIP = {
+  sogf: 'Reddingen plus tegengoals van de keepers van de tegenstander; enkel matchen waar die tegengoals kloppen met de uitslag (vanaf 2020-21).',
+  fin: 'Goals gedeeld door schoten op doel, enkel over matchen met schotgegevens.',
+  svp: 'Alle reddingen van alle keepers samen gedeeld door alle schoten op doel tegen (geen gemiddelde van keeperpercentages).',
+  ppL: 'Door de federatie als PP gemarkeerde goals per bankstraf (2, 2+2, 5 min, matchstraf) van de tegenstander. Geen powerplaypercentage.',
+  pkL: 'Door de federatie als PP gemarkeerde tegengoals per eigen bankstraf (lager is beter).',
+};
+// attack: goals, timing, goal types and how much the scoring depends on a few players
+function dashAttack(name, allG, rows, min, youth) {
+  const A = aggGames(allG), avg = compAvg(rows), sp = allG.filter(g => g.sport);
+  const scorers = new Map(), pointers = new Map();
+  for (const m of played(allG.map(g => g.m))) for (const e of D.ev.get(m.id) || []) {
+    const team = allG.find(g => g.m === m).team; if (e[1] !== 'G' || e[4] !== team) continue;
+    if (e[5]) { scorers.set(e[5], (scorers.get(e[5]) || 0) + 1); pointers.set(e[5], (pointers.get(e[5]) || 0) + 1); }
+    if (e[6]) pointers.set(e[6], (pointers.get(e[6]) || 0) + 1);
+  }
+  const gTot = [...scorers.values()].reduce((a, b) => a + b, 0), sorted = [...scorers.values()].sort((a, b) => b - a);
+  const share = k => gTot ? sorted.slice(0, k).reduce((a, b) => a + b, 0) / gTot : null;
+  const hhi = gTot ? sorted.reduce((a, x) => a + (x / gTot) ** 2, 0) : null;  // 1/hhi = "effective number of scorers"
+  const roster = new Set(allG.flatMap(g => g.roster || [])), rosterN = allG.filter(g => g.roster).length;
+  const scoredPl = [...roster].filter(p => scorers.has(p)).length, pointPl = [...roster].filter(p => pointers.has(p)).length;
+  const perBars = ['1e periode', '2e periode', '3e periode', 'verlenging'].map((n, i) => ({ n, v: A.perN ? A.per[i] / A.perN : 0, v2: avg.perN ? avg.per[i] / avg.perN : 0 })).filter((x, i) => i < 3 || A.per[3]);
+  const top = youth ? '' : `<div class="card"><h3>Topschutters van de ploeg</h3>${cap('Goals in de selectie; tussen haakjes het aandeel in alle goals met een gekende schutter.')}${bars([...scorers].sort((a, b) => b[1] - a[1]).map(([p, v]) => ({ n: playerName(p), v, sub: gTot ? nl(v / gTot * 100, 0) + '%' : '' })), { top: 8 })}</div>`;
+  const body = `<div class="kpis dash">
+    ${tile(nl(ratio(A.gf, A.sp), 2), 'goals per match', `competitie ${nl(ratio(avg.gf, avg.sp), 2)}`)}
+    ${tile(A.gdGoals ? nl(A.ast / A.gdGoals * 100, 0) + '%' : '–', 'goals met een assist', A.gdGoals ? `${A.ast}/${A.gdGoals} goals · ${covTxt([A.gdN, A.sp])}` : 'goaldetails vanaf 2013-14')}
+    ${tile(`${A.ppL} · ${A.shL} · ${A.psL}`, 'powerplay · ondertal · strafbal', 'zoals door de federatie gemarkeerd')}
+    ${tile(A.gdN ? nl(A.scorersPer / A.gdN, 1) : '–', 'verschillende doelpuntenmakers per match', `${scorers.size} verschillende in de selectie`)}
+    ${tile(sp.length ? pctOf(A.ge3, A.sp) : '–', 'matchen met minstens 3 goals', `≥5: ${pctOf(A.ge5, A.sp)} · ≥7: ${pctOf(A.ge7, A.sp)}`)}
+    ${tile(sp.length ? pctOf(A.zero, A.sp) : '–', 'matchen zonder goal')}
+  </div>
+  <div class="grid2"><div class="card"><h3>Goals per periode <small>per match</small></h3>${cap('Donker: deze ploeg; licht: competitiegemiddelde per ploeg per match.')}${bars(perBars, { fmt: v => nl(v, 2), top: 4 })}<p class="note">${covTxt([A.perN, A.sp])} met een stand per periode.</p></div>
+  <div class="card"><h3>Hoe verdeeld is het scoren?</h3>${cap('Hoe sterk de ploeg afhangt van een paar spelers. Hoe hoger het aandeel van de top, hoe meer de goals bij weinig spelers liggen.')}
+    <table class="kv"><tbody>
+      <tr><td>Aandeel beste doelpuntenmaker</td><td>${share(1) == null ? '–' : nl(share(1) * 100, 0) + '%'}</td></tr>
+      <tr><td>Aandeel beste 3</td><td>${share(3) == null ? '–' : nl(share(3) * 100, 0) + '%'}</td></tr>
+      <tr><td>Aandeel beste 5</td><td>${share(5) == null ? '–' : nl(share(5) * 100, 0) + '%'}</td></tr>
+      <tr><td title="1 gedeeld door de Herfindahl-Hirschman-index van de goals per speler">"Effectief aantal schutters"</td><td>${hhi ? nl(1 / hhi, 1) : '–'}</td></tr>
+      <tr><td>Ingezette spelers met minstens één goal</td><td>${roster.size ? pctOf(scoredPl, roster.size) : '–'}</td></tr>
+      <tr><td>Ingezette spelers met minstens één punt</td><td>${roster.size ? pctOf(pointPl, roster.size) : '–'}</td></tr>
+    </tbody></table>
+    <p class="note">"Effectief aantal schutters": als alle goals gelijk verdeeld waren over zoveel spelers, zou de spreiding even groot zijn (gebaseerd op de Herfindahl-Hirschman-index). ${gTot} goals met een gekende schutter; spelers: ${rosterN} matchen met een volledige opstelling (vanaf 2013-14)${youth ? '. Jeugdploeg: enkel cijfers op ploegniveau, geen namen.' : '.'}</p></div></div>
+  ${top}`;
+  return { body, bind: () => {} };
+}
+// defence: goals and shots against, keeping, and the competition on one picture
+function dashDefence(name, allG, rows, min, st) {
+  const A = aggGames(allG), avg = compAvg(rows);
+  const perBars = ['1e periode', '2e periode', '3e periode', 'verlenging'].map((n, i) => ({ n, v: A.perN ? A.pa[i] / A.perN : 0, v2: avg.perN ? avg.pa[i] / avg.perN : 0 })).filter((x, i) => i < 3 || A.pa[3]);
+  const body = `<div class="kpis dash">
+    ${tile(nl(ratio(A.ga, A.sp), 2), 'tegengoals per match', `competitie ${nl(ratio(avg.ga, avg.sp), 2)}`)}
+    ${tile(A.sogAn ? nl(A.sogA / A.sogAn, 1) : '–', 'schoten op doel tegen per match', A.sogAn ? `${covTxt([A.sogAn, A.sp])} · competitie ${nl(ratio(avg.sogA, avg.sogAn), 1)}` : 'pas vanaf 2020-21')}
+    ${tile(A.sv + A.gaK ? nl(A.sv / (A.sv + A.gaK) * 100, 1) + '%' : '–', 'reddingspercentage', A.sv + A.gaK ? `${A.sv}/${A.sv + A.gaK} · competitie ${nl(ratio(avg.sv, avg.sv + avg.gaK) * 100, 1)}%` : '')}
+    ${tile(pctOf(A.cs, A.sp), 'matchen zonder tegengoal')}
+    ${tile(pctOf(A.le2, A.sp), 'matchen met hoogstens 2 tegengoals', `≤1: ${pctOf(A.le1, A.sp)} · ≤3: ${pctOf(A.le3, A.sp)}`)}
+    ${tile(pctOf(A.ge5a, A.sp), 'matchen met 5 of meer tegengoals')}
+  </div>
+  <div class="grid2"><div class="card"><h3>Tegengoals per periode <small>per match</small></h3>${cap('Donker: deze ploeg; licht: competitiegemiddelde per ploeg per match.')}${bars(perBars, { fmt: v => nl(v, 2), top: 4 })}</div>
+  ${defScatter(rows, name, min)}</div>`;
+  return { body, bind: () => {} };
+}
+// shots against per match (x) and save percentage (y): few shots against = good defence in front of the keeper,
+// high save percentage = good keeping; together they explain the goals against
+function defScatter(rows, mark, min) {
+  const pts = rows.map(r => ({ n: r.name, x: ratio(r.A.sogA, r.A.sogAn), y: ratio(r.A.sv, r.A.sv + r.A.gaK), shots: r.A.sv + r.A.gaK, m: r.A.sogAn })).filter(p => p.x != null && p.y != null && p.m >= min.m);
+  if (pts.length < 3) return `<div class="card"><h3>Schoten tegen en reddingspercentage</h3><p class="muted">Te weinig ploegen met schotgegevens in de selectie (vanaf 2020-21, minstens ${min.m} matchen).</p></div>`;
+  const W = 560, H = 340, L = 50, R = 14, T = 14, B = 40;
+  const xs = pts.map(p => p.x), ys = pts.map(p => p.y), x0 = Math.floor(Math.min(...xs) - 1), x1 = Math.ceil(Math.max(...xs) + 1), y0 = Math.max(0, Math.min(...ys) - 0.02), y1 = Math.min(1, Math.max(...ys) + 0.02);
+  const X = v => L + (v - x0) / (x1 - x0) * (W - L - R), Y = v => T + (y1 - v) / (y1 - y0) * (H - T - B);
+  const ax = pts.reduce((a, p) => a + p.x * p.m, 0) / pts.reduce((a, p) => a + p.m, 0), ay = pts.reduce((a, p) => a + p.y * p.shots, 0) / pts.reduce((a, p) => a + p.shots, 0);
+  const grid = [x0, (x0 + x1) / 2, x1].map(v => `<text x="${X(v)}" y="${H - B + 14}" text-anchor="middle">${nl(v, 0)}</text>`).join('') + [y0, (y0 + y1) / 2, y1].map(v => `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${L - 6}" y="${Y(v) + 4}" text-anchor="end">${nl(v * 100, 0)}%</text>`).join('');
+  // names: the marked team always; every team when there are at most 12, placed so labels overlap neither labels nor points
+  const P2 = pts.map(p => [X(p.x), Y(p.y)]), boxes = [], cw = 5.6;
+  const hit = b1 => boxes.some(b2 => b1.x1 < b2.x2 && b2.x1 < b1.x2 && b1.y1 < b2.y2 && b2.y1 < b1.y2) || P2.some(([px, py]) => px > b1.x1 - 4 && px < b1.x2 + 4 && py > b1.y1 - 4 && py < b1.y2 + 4);
+  const place = (cx, cy, txt) => { const w = txt.length * cw; for (const dy of [0, 12, -12, 24, -24]) for (const side of [1, -1]) { const x1 = side > 0 ? cx + 9 : cx - 9 - w, b1 = { x1, x2: x1 + w, y1: cy + dy - 8, y2: cy + dy + 3 }; if (x1 < L || b1.x2 > W - R || b1.y1 < T || b1.y2 > H - B || hit(b1)) continue; boxes.push(b1); return { x: side > 0 ? cx + 9 : cx - 9, y: cy + dy + 1, a: side > 0 ? 'start' : 'end', dy }; } return null; };
+  const dots = pts.sort((a, b) => (b.n === mark) - (a.n === mark) || b.y - a.y).map(p => { const small = p.shots < min.s, me = p.n === mark, t = `${p.n}: ${nl(p.x, 1)} schoten tegen per match, ${nl(p.y * 100, 1)}% gered (${p.shots} schoten, ${p.m} M)${small ? ' · klein' : ''}`;
+    const cx = X(p.x), cy = Y(p.y), nm = p.n.length > 24 ? p.n.slice(0, 23) + '…' : p.n, at = me || pts.length <= 12 ? place(cx, cy, nm) : null;
+    return `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${me ? 7 : 5}" fill="${me ? 'var(--c2)' : 'var(--c1)'}" opacity="${small ? 0.35 : 1}" stroke="var(--panel)" stroke-width="2"/><circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="12" fill="transparent" tabindex="0" data-t="${esc(t)}"><title>${esc(t)}</title></circle>${at && at.dy ? `<line x1="${cx.toFixed(1)}" y1="${cy.toFixed(1)}" x2="${(at.x + (at.a === 'start' ? -2 : 2)).toFixed(1)}" y2="${(at.y - 3).toFixed(1)}" stroke="var(--mute)"/>` : ''}${at ? `<text x="${at.x.toFixed(1)}" y="${at.y.toFixed(1)}" text-anchor="${at.a}" class="lbl"${me ? ' font-weight="600"' : ''}>${esc(nm)}</text>` : ''}`; }).join('');
+  return `<div class="card"><h3>Schoten tegen en reddingspercentage</h3>${cap('Links = weinig schoten op doel toegestaan, hoger = hoog reddingspercentage. Linksboven combineert beide. De stippellijnen zijn de gemiddelden.')}
+    <svg class="spark multi" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(pts.map(p => `${p.n}: ${nl(p.x, 1)} schoten tegen, ${nl(p.y * 100, 1)}%`).join('; '))}">${grid}
+    <line x1="${X(ax)}" x2="${X(ax)}" y1="${T}" y2="${H - B}" stroke="var(--mute)" stroke-dasharray="4 4"/><line x1="${L}" x2="${W - R}" y1="${Y(ay)}" y2="${Y(ay)}" stroke="var(--mute)" stroke-dasharray="4 4"/>${dots}
+    <text x="${(L + W - R) / 2}" y="${H - 6}" text-anchor="middle">schoten op doel tegen per match →</text></svg><p class="mtip" aria-live="polite"></p>
+    <p class="note">${mark ? 'Oranje punt = deze ploeg. ' : ''}Vaag = minder dan ${min.s} schoten (kleine steekproef). Enkel ploegen met minstens ${min.m} matchen met schotgegevens.</p></div>`;
+}
+// match flow: score states, first goal, closing minutes (the existing table, restricted to this team)
+function dashFlow(name, allG, rows, ms) {
+  const A = aggGames(allG), tot = A.secs[0] + A.secs[1] + A.secs[2], fl = flowTable(ms);
+  const pc = i => tot ? nl(A.secs[i] / tot * 100, 0) + '%' : '–';
+  const body = `<div class="kpis dash">
+    ${tile(pc(0), 'van de speeltijd op voorsprong', A.tlN ? covTxt([A.tlN, A.sp]) + ' met goaltijden' : 'goaltijden vanaf 2013-14')}
+    ${tile(pc(1), 'van de speeltijd bij gelijke stand')}
+    ${tile(pc(2), 'van de speeltijd op achterstand')}
+    ${tile(A.close ? `${A.wins1}/${A.close}` : '–', 'zeges in matchen met hoogstens één goal verschil')}
+  </div><div class="card"><h3>Wedstrijdverloop</h3>${cap('Wie scoort eerst, wat levert dat op, en wat gebeurt er in de slotfase en in nipte matchen.')}${fl.html}</div>
+  <p class="note">Tijd op voorsprong, gelijk en achterstand over de reguliere speeltijd (3 periodes). Comebacks, resultaten na elke tussenstand en powerplay volgen in een volgende versie.</p>`;
+  return { body, bind: el => fl.bind(el) };
+}
+// evolution in the season: small multiples, one per chosen figure, with the competition average as reference
+const EVO = [
+  { k: 'gf', n: 'Goals voor', g: g => g.sport ? [g.gf, 1] : null, avg: A => ratio(A.gf, A.sp) },
+  { k: 'ga', n: 'Goals tegen', g: g => g.sport ? [g.ga, 1] : null, avg: A => ratio(A.ga, A.sp) },
+  { k: 'gd', n: 'Doelsaldo', g: g => g.sport ? [g.gf - g.ga, 1] : null, avg: () => 0 },
+  { k: 'pts', n: 'Punten', g: g => [g.pts, 1], avg: A => ratio(A.pts, A.gp) },
+  { k: 'sogf', n: 'Schoten op doel', g: g => g.sogF != null ? [g.sogF, 1] : null, avg: A => ratio(A.sogF, A.sogFn) },
+  { k: 'soga', n: 'Schoten op doel tegen', g: g => g.sogA != null ? [g.sogA, 1] : null, avg: A => ratio(A.sogA, A.sogAn) },
+  { k: 'fin', n: 'Afwerking %', g: g => g.sogF ? [g.gf * 100, g.sogF] : null, avg: A => A.sogF ? A.gfSog / A.sogF * 100 : null, r: 1 },
+  { k: 'svp', n: 'Reddingspercentage', g: g => g.sogA ? [g.sv * 100, g.sv + g.gaK] : null, avg: A => A.sv + A.gaK ? A.sv / (A.sv + A.gaK) * 100 : null, r: 1 },
+  { k: 'pim', n: 'Strafminuten', g: g => g.pim != null ? [g.pim, 1] : null, avg: A => ratio(A.pim, A.penN) },
+  { k: 'pl', n: 'Spelers in de opstelling', g: g => g.players ? [g.players, 1] : null, avg: A => ratio(A.players, A.rosterN) },
+];
+function evoSeries(gs, ind, mode) {
+  // ratios (r) on totals: sum of numerators / sum of denominators, never the mean of match percentages
+  const pts = gs.map(g => ({ g, x: ind.g(g) })).filter(p => p.x);
+  const val = arr => { const a = arr.reduce((s, p) => s + p.x[0], 0), b = arr.reduce((s, p) => s + p.x[1], 0); return b ? a / b : null; };
+  if (mode === 'maand') { const by = new Map(); for (const p of pts) { const k = String(p.g.m.d).slice(0, 6); if (!by.has(k)) by.set(k, []); by.get(k).push(p); } return [...by].map(([k, arr]) => ({ x: `${k.slice(4)}/${k.slice(2, 4)}`, v: val(arr), n: arr.length })); }
+  if (mode === 'cum') { const out = []; for (let i = 0; i < pts.length; i++) out.push({ x: dshort(pts[i].g.m.d), v: ind.r ? val(pts.slice(0, i + 1)) : pts.slice(0, i + 1).reduce((s, p) => s + p.x[0], 0), n: i + 1 }); return out; }
+  const w = mode === 'r3' ? 3 : mode === 'r5' ? 5 : mode === 'r10' ? 10 : 1;
+  const from = pts.length >= w + 1 ? w - 1 : 0;  // a rolling value only over a full window, when there are enough matches
+  return pts.map((p, i) => ({ x: dshort(p.g.m.d), v: val(pts.slice(Math.max(0, i - w + 1), i + 1)), n: Math.min(w, i + 1), m: p.g.m })).slice(from);
+}
+function dashEvolution(name, allG, rows, st) {
+  const avg = compAvg(rows), modes = [['match', 'per match'], ['r3', 'voortschrijdend 3'], ['r5', 'voortschrijdend 5'], ['r10', 'voortschrijdend 10'], ['maand', 'per maand'], ['cum', 'cumulatief']];
+  const charts = EVO.filter(x => st.ind.includes(x.k)).map(ind => {
+    const s = evoSeries(allG, ind, st.mode); if (s.length < 2) return `<div class="card"><h3>${esc(ind.n)}</h3><p class="muted">Te weinig matchen met dit gegeven${ind.k === 'sogf' || ind.k === 'soga' || ind.k === 'fin' || ind.k === 'svp' ? ' (schoten pas vanaf 2020-21)' : ''}.</p></div>`;
+    const ref = st.mode === 'cum' && !ind.r ? null : ind.avg(avg);
+    const lines = [{ name, short: ' ', color: 'var(--c1)', pts: s.map(p => p.v) }];
+    if (ref != null) lines.push({ name: 'Competitiegemiddelde', short: ' ', color: 'var(--mute)', dash: true, flat: true, pts: s.map(() => ref) });
+    return `<div class="card"><h3>${esc(ind.n)} <small>${esc(modes.find(m => m[0] === st.mode)[1])}</small></h3>${multiLine(s.map(p => p.x), lines, { fmt: v => nl(v, ind.r ? 1 : st.mode === 'match' && ind.k !== 'pl' ? 0 : 1) })}</div>`;
+  }).join('');
+  const body = `<div class="card"><h3>Evolutie in de selectie</h3>${cap('Kies de cijfers (één grafiek per cijfer, elk met een eigen schaal) en de weergave. Percentages worden berekend op de totalen van de matchen in het venster, niet als gemiddelde van matchpercentages.')}
+    <div class="tools"><label class="muted" for="emode">Weergave</label><select id="emode">${modes.map(([k, t]) => `<option value="${k}"${st.mode === k ? ' selected' : ''}>${t}</option>`).join('')}</select></div>
+    <div class="chips" role="group" aria-label="Cijfers">${EVO.map(x => `<label class="chip"><input type="checkbox" value="${x.k}"${st.ind.includes(x.k) ? ' checked' : ''}> ${esc(x.n)}</label>`).join('')}</div></div>
+    <div class="grid2">${charts || '<p class="muted">Kies minstens één cijfer.</p>'}</div>`;
+  return { body, bind: el => { $('#emode', el).onchange = e => { st.mode = e.target.value; render(); }; $$('.chips input', el).forEach(c => c.onchange = () => { st.ind = $$('.chips input', el).filter(x => x.checked).map(x => x.value); render(); }); } };
+}
+function dashCalendar(name, ms) {
+  const mine = ms.filter(m => teamName(m.h) === name || teamName(m.a) === name).sort((a, b) => a.d - b.d || a.id - b.id);
+  const done = mine.filter(m => m.pl && m.hs != null), todo = mine.filter(m => !(m.pl && m.hs != null));
+  const row = m => { const side = teamName(m.h) === name ? 0 : 1; return matchRow(m, m.pl && m.hs != null ? resPill(resFor(m, side)) : ''); };
+  const body = `<div class="grid2"><div class="card"><h3>Resultaten <small>${done.length}</small></h3>${done.length ? [...done].reverse().map(row).join('') : '<p class="muted">Nog geen gespeelde matchen.</p>'}</div>
+    <div class="card"><h3>Nog te spelen <small>${todo.length}</small></h3>${todo.length ? todo.map(row).join('') : '<p class="muted">Geen geplande matchen in de selectie.</p>'}<p class="note">Klik op een match voor het verslag of, bij een nog te spelen match, de vooruitblik.</p></div></div>`;
+  return { body, bind: el => bindMatchRows(el) };
+}
+
+// =====================================================================================================
+// ---------- 2.1 team comparison (Ploegen without a single team): two to four teams next to each other
+function cmpState() { return sortState.cmp || (sortState.cmp = { teams: [], ref: ['avg'] }); }
+const CMP_REF = [['avg', 'Gemiddelde'], ['lead', 'Leider (punten per match)'], ['att', 'Beste aanval'], ['def', 'Beste verdediging']];
+function compareCard(ms) {
+  const st = cmpState(), rows = compTeams(filtered({ team: false })).filter(r => r.A.gp >= 1);
+  const names = rows.map(r => r.name).sort((a, b) => a.localeCompare(b, 'nl'));
+  st.teams = st.teams.filter(n => names.includes(n)).slice(0, 4);
+  const min = DASH_MIN, pool = rows.filter(r => r.A.gp >= 3);
+  const pick = (k) => { if (k === 'avg') return { name: 'Gemiddelde', A: compAvg(rows) }; const p = pool.length ? pool : rows; const by = k === 'lead' ? (a, b) => ratio(b.A.pts, b.A.gp) - ratio(a.A.pts, a.A.gp) : k === 'att' ? (a, b) => ratio(b.A.gf, b.A.sp) - ratio(a.A.gf, a.A.sp) : (a, b) => ratio(a.A.ga, a.A.sp) - ratio(b.A.ga, b.A.sp); const r = [...p].sort(by)[0]; return r ? { name: `${CMP_REF.find(x => x[0] === k)[1]}: ${r.name}`, A: r.A, ref: r.name } : null; };
+  const cols = st.teams.map(n => rows.find(r => r.name === n)).filter(Boolean).concat(st.ref.map(pick).filter(Boolean));
+  const sel = i => `<select data-ci="${i}" aria-label="Ploeg ${i + 1}"><option value="">${i < 2 ? 'Kies een ploeg' : '(geen)'}</option>${names.map(n => `<option${st.teams[i] === n ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select>`;
+  const series = new Set(st.teams.flatMap(n => (rows.find(r => r.name === n)?.gs || []).map(g => serMap.get(g.m.t)?.norm)));
+  const table = cols.length >= 2 ? `<div class="scroll" tabindex="0" role="region" aria-label="Vergelijking"><table class="cmpt"><thead><tr><th class="l">Cijfer</th>${cols.map(c => `<th>${esc(c.name)}</th>`).join('')}</tr></thead><tbody>${TM.map(t => `<tr><td class="l" title="${esc(METHOD_TIP[t.k] || '')}">${esc(t.n)}</td>${cols.map(c => { const v = t.v(c.A), r = c.ref || st.teams.includes(c.name) ? rankOf(t, c.ref || c.name, pool, min) : null;
+    const best = cols.filter(x => t.v(x.A) != null).sort((a, b) => t.hi ? t.v(b.A) - t.v(a.A) : t.v(a.A) - t.v(b.A))[0] === c && v != null;
+    return `<td>${v == null ? '–' : `<span class="${best ? 'b' : ''}">${t.f(v)}</span>`}${r && r.pct != null ? `<div class="pbar" title="Beter dan ${nl(r.pct * 100, 0)}% van de ploegen in de selectie (${r.of} ploegen met genoeg gegevens)"><i style="width:${Math.round(r.pct * 100)}%"></i></div><small class="muted">p${Math.round(r.pct * 100)}</small>` : ''}<br><small class="muted">${covTxt(t.cov(c.A))}</small></td>`; }).join('')}</tr>`).join('')}</tbody></table></div>` : '<p class="muted">Kies minstens twee ploegen, of één ploeg en een referentie.</p>';
+  const html = `<div class="card" id="cmpcard"><h3>Ploegen vergelijken</h3>${cap('Twee tot vier ploegen uit de huidige selectie naast elkaar, eventueel met een referentie. De balk is het percentiel: beter dan zoveel procent van de ploegen in de selectie, rekening houdend met de richting (minder tegengoals is beter). Vet = beste waarde in de vergelijking.')}
+    <div class="tools">${[0, 1, 2, 3].map(sel).join('')}</div>
+    <div class="chips" role="group" aria-label="Referenties">${CMP_REF.map(([k, t]) => `<label class="chip"><input type="checkbox" value="${k}"${st.ref.includes(k) ? ' checked' : ''}> ${esc(t)}</label>`).join('')}</div>
+    ${series.size > 1 ? '<p class="note"><b>De gekozen ploegen spelen in verschillende reeksen:</b> cijfers van verschillende niveaus zijn niet rechtstreeks vergelijkbaar.</p>' : ''}${table}
+    <p class="note">Percentiel en referenties over de ploegen met minstens 3 matchen in de selectie; schotcijfers enkel bij minstens ${min.m} matchen met schotgegevens, reddings- en afwerkingspercentage bij minstens ${min.s} schoten. Een vergelijking met een vorig seizoen of vóór/na een datum staat in het profiel van één ploeg (Overzicht).</p></div>`;
+  const bind = el => {
+    $$('#cmpcard [data-ci]', el).forEach(s => s.onchange = () => { const v = $$('#cmpcard [data-ci]', el).map(x => x.value).filter(Boolean); st.teams = [...new Set(v)].slice(0, 4); render(); });
+    $$('#cmpcard .chips input', el).forEach(c => c.onchange = () => { st.ref = $$('#cmpcard .chips input', el).filter(x => x.checked).map(x => x.value); render(); });
+  };
+  return { html, bind };
+}
+
 // ---------- test hook (used by the automated tests; harmless for visitors)
-window.__fb = { D, F, structNote, openMatch: id => openMatch(id), refStats: ms => refStats(ms), niveauOf, officialSort, filtered, played, teamTable, playerStats, teamEventStats, coverage, stateStats, timeline, seasonRows, clubOfTeam, flowRows: ms => flowTable(ms).rows, endOfSeason, prizes, nextMove, knockout, seasonName, teamName, csvSafe, penTotals, penEvo, penCat, onFilter: () => onFilter(), render: () => render() };
+window.__fb = { D, F, structNote, openMatch: id => openMatch(id), refStats: ms => refStats(ms), niveauOf, officialSort, filtered, played, teamTable, playerStats, teamEventStats, coverage, stateStats, timeline, seasonRows, clubOfTeam, flowRows: ms => flowTable(ms).rows, endOfSeason, prizes, nextMove, knockout, seasonName, teamName, csvSafe, penTotals, penEvo, penCat, shotsOnGoal, strength, strengthCheck, teamGame, teamGames, aggGames, compTeams, compAvg, rankOf, TM, evoSeries, EVO, dashState, cmpState, onFilter: () => onFilter(), render: () => render() };
 
 // ---------- boot
 (async () => {

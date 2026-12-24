@@ -158,7 +158,7 @@ def verify_and_store(manifest, read, dest):
     migrate(dest, int(manifest.get("schema", 0)))
     print(f"vorige publicatie geladen en gecontroleerd: {len(manifest['files'])} bestanden, "
           f"schema {manifest.get('schema')}, data-update {manifest.get('built', '?')}")
-    return True
+    return manifest.get("built") or True
 
 
 def permission_text(cfg):
@@ -183,6 +183,8 @@ def main():
     ap.add_argument("--prev-dir", default=None)
     ap.add_argument("--config", default=os.path.join(ROOT, "config"))
     ap.add_argument("--seizoenen", default="", help="seizoenen volledig opnieuw ophalen, bv. 2012-13,2013-14")
+    ap.add_argument("--zonder-update", action="store_true",
+                    help="publiceer nieuwe code met de bestaande gepubliceerde data: geen enkel verzoek naar de federatie")
     a = ap.parse_args()
     with open(os.path.join(a.config, "instellingen.json"), encoding="utf-8") as f:
         cfg = json.load(f)
@@ -191,8 +193,14 @@ def main():
         for pid in hidden:  # extra safety: GitHub then masks each separate id should it ever be printed
             print(f"::add-mask::{pid}")
     rebuild = [x.strip() for x in re.split(r"[,;\s]+", a.seizoenen) if x.strip()]
+    if a.zonder_update:
+        if a.full or rebuild:
+            raise SystemExit("--zonder-update gaat niet samen met een volledige opbouw of het opnieuw ophalen van seizoenen")
+        update.bff.OFFLINE[0] = True  # any request now fails loudly instead of reaching the federation
+        print("publicatie zonder data-update: de gepubliceerde data wordt hergebruikt, geen verzoeken naar de federatie")
 
     work = tempfile.mkdtemp(prefix="bfs_")
+    prev_built = None
     prev, data = os.path.join(work, "prev"), os.path.join(work, "data")
     if a.full:
         prev = None
@@ -203,15 +211,16 @@ def main():
         def read_local(name):
             with open(os.path.join(a.prev_dir, name), "rb") as f:
                 return f.read()
-        verify_and_store(man, read_local, prev)
+        prev_built = verify_and_store(man, read_local, prev)
     else:
         base = a.site_url or site_url(cfg)
         if not base:
             raise SystemExit("site-URL onbekend: zet 'site_url' in config/instellingen.json")
-        download_previous(base, prev)
+        prev_built = download_previous(base, prev)
     if prev:
         shutil.copytree(prev, data)
-    update.update(data, full=a.full, rebuild=rebuild)
+    if not a.zonder_update:
+        update.update(data, full=a.full, rebuild=rebuild)
     with open(os.path.join(data, "meta.json"), encoding="utf-8") as f:
         meta = json.load(f)
     with open(os.path.join(data, "matches.json"), encoding="utf-8") as f:
@@ -228,7 +237,7 @@ def main():
         all_matches = json.load(f)
     with open(os.path.join(data, "players.json"), encoding="utf-8") as f:
         players = json.load(f)
-    n_prijzen, n_moved = eindstand.apply(meta, all_matches, eindstand.fetch(update.bff), players,
+    n_prijzen, n_moved = eindstand.apply(meta, all_matches, None if a.zonder_update else eindstand.fetch(update.bff), players,
                                          {pid: -(i + 1) for i, pid in enumerate(hidden)})
     with open(os.path.join(data, "meta.json"), "w", encoding="utf-8") as f:
         json.dump(meta, f, ensure_ascii=False, separators=(",", ":"))
@@ -243,9 +252,11 @@ def main():
             print("  - " + e)
         sys.exit(1)
 
-    built = datetime.datetime.now(TZ).isoformat(timespec="seconds")
     with open(os.path.join(data, "meta.json"), encoding="utf-8") as f:
         meta = json.load(f)
+    # "built" is the time of the last data update: a publication without update keeps the previous one
+    old = meta.get("built") or (prev_built if isinstance(prev_built, str) else None)
+    built = old if a.zonder_update and old else datetime.datetime.now(TZ).isoformat(timespec="seconds")
     meta["built"] = built
     with open(os.path.join(data, "meta.json"), "w", encoding="utf-8") as f:
         json.dump(meta, f, ensure_ascii=False, separators=(",", ":"))
@@ -277,7 +288,8 @@ def main():
         raise SystemExit(f"Onverwachte bestanden in de site: {extra}")
     shutil.rmtree(work, ignore_errors=True)
     size = sum(os.path.getsize(os.path.join(dp, n)) for dp, _, fs in os.walk(a.out) for n in fs)
-    print(f"site klaar in {a.out}: {len(files)} databestanden, {size / 1e6:.1f} MB, data-update {built}")
+    print(f"site klaar in {a.out}: {len(files)} databestanden, {size / 1e6:.1f} MB, data-update {built}"
+          + (f"; verzoeken naar de federatie: {update.bff.stats.get('requests', 0)}" if a.zonder_update else ""))
     if not cfg.get("contact"):
         print("::warning::Er staat geen contactadres in config/instellingen.json (nodig voor verwijderingsverzoeken).")
 

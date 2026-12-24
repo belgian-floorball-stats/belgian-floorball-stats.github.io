@@ -271,7 +271,7 @@ de volgende publicatie:
 |---|---|
 | Manueel bijwerken | *Actions → Site bijwerken en publiceren → Run workflow* (zonder vinkje). |
 | Speler verbergen | *Settings → Secrets and variables → Actions → `VERBORGEN_SPELERS` → Update*. Geef de **volledige** lijst opnieuw in, met het nieuwe nummer **achteraan**, bv. `1000616,1002345`. Start daarna de workflow manueel. Hou de lijst ook zelf ergens privé bij, want een secret kan je niet teruglezen. Verander de volgorde niet: die bepaalt het anonieme nummer. |
-| Website aanpassen | Wijzig `site/…` en commit. De site wordt automatisch opnieuw gepubliceerd. |
+| Website aanpassen | Wijzig `site/…` en commit. De site wordt automatisch opnieuw gepubliceerd **met de bestaande data**: een push doet geen enkel verzoek naar de federatie (`--zonder-update`, sinds 2.0.0). Nieuwe data komt via het schema of de manuele knop. |
 | Wijziging terugdraaien | Open de commit → *Revert* (of via een pull request). Bij de volgende publicatie is de oude versie terug. |
 | Actions-updates | Dependabot opent maandelijks een pull request met nieuwe vastgepinde versies. Kijk na of de tests groen zijn → *Merge*. |
 | Toestemming bijgewerkt | Pas `toestemming_federatie` aan in `config/instellingen.json`. |
@@ -413,7 +413,7 @@ python3 -m http.server -d _site 8000                       # bekijk op http://lo
   worden omgerekend; gemiste strafslagen met een achtergebleven straftype tellen niet als straf.
 - **Tabbladen (v1.6.0):** Overzicht (met laatste speeldag, vorm, datadekking), Klassement (officieel
   per fase; thuis/uit en eigen periode = analytische rangschikking), Matchen (+ kalender .ics),
-  Ploegen (+ ploegprofiel bij één ploeg), Clubs, Spelers, Keepers, Straffen, Arbitrage,
+  Ploegen (bij één ploeg: ploegdashboard met Overzicht, Aanval, Verdediging, Wedstrijdverloop, Evolutie, Kalender, Tegenstanders en Historiek; anders ook Ploegen vergelijken), Clubs, Spelers, Keepers, Straffen, Arbitrage,
   Scheidsrechters (lijst, duo's, profielen), Spelersprofiel (records, tegenstanders, vergelijken)
   en Historiek (trends, reeksen vergelijken, kampioenen, titels, records over alle seizoenen).
   Klassement toont per reeks eerst de eindstand (v1.7.0). Straffen toont per strafcode welke spelers

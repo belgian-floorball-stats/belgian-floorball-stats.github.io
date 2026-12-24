@@ -37,6 +37,7 @@ stats = {"requests": 0, "cached": 0, "errors": 0, "slow": 0, "time": 0.0, "max":
 _stopped = [False]
 _interval = [MIN_INTERVAL]  # grows when the server answers slowly
 _fails = [0]                # failed requests in a row (over all calls)
+OFFLINE = [os.environ.get("BFF_OFFLINE") == "1"]  # set by build_site.py --zonder-update
 MAX_FAILS_IN_ROW = 8
 ATTEMPTS = 5
 STOP_CODES = {401, 403, 407, 429}
@@ -67,6 +68,8 @@ def get(endpoint, body=None, method="POST"):
         stats["cached"] += 1
         with open(path, encoding="utf-8") as f:
             return json.load(f)
+    if OFFLINE[0]:  # publication without a data update: no request may leave, ever
+        raise ApiError(f"geen verzoeken toegelaten in een publicatie zonder data-update ({endpoint})")
     payload = None if method == "GET" else json.dumps(body or {}).encode()
     req = urllib.request.Request(BASE + endpoint, data=payload, method=method,
                                  headers={"Content-Type": "application/json", "Accept": "application/json",

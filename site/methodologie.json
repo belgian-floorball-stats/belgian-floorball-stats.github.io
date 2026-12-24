@@ -85,6 +85,20 @@
      "noemer": "Gespeelde matchen van de ploeg in de selectie (minstens 3).",
      "forfait": "Telt als 0-5, zoals in het klassement.",
      "ontbreekt": "Ploegen met minder dan 3 matchen worden niet getoond."
+    },
+    {
+     "naam": "Rang, competitiegemiddelde en percentiel",
+     "def": "Competitie = alle matchen van de reeks waarin de ploeg in dat seizoen de meeste matchen speelde (haar competitie; play-off- en promotierondes zijn kort), binnen de gekozen filters. Gemiddelde = totaal van alle ploegen gedeeld door al hun matchen. Rang 1 = beste waarde, rekening houdend met de richting (minder tegengoals is beter). Percentiel = aandeel van de andere ploegen met een minder goede waarde.",
+     "noemer": "Ploegen met genoeg gegevens: instelbaar minimum matchen met schotgegevens (standaard 3) en schoten (standaard 50); in de vergelijking enkel ploegen met minstens 3 matchen.",
+     "forfait": "Telt mee voor punten en winstpercentage, niet voor goals, schoten en straffen.",
+     "ontbreekt": "Een ploeg zonder gegevens voor een cijfer krijgt geen rang (\"–\"). Er is geen samengestelde ploegscore."
+    },
+    {
+     "naam": "Evolutie en voortschrijdend gemiddelde",
+     "def": "Per match, voortschrijdend over 3, 5 of 10 matchen, per kalendermaand of cumulatief. Percentages (afwerking, reddingspercentage) worden berekend op de totalen in het venster, niet als gemiddelde van matchpercentages. Een voortschrijdende waarde start pas als het venster vol is (als er genoeg matchen zijn).",
+     "noemer": "Matchen met het gegeven (bv. schoten vanaf 2020-21).",
+     "forfait": "Telt mee voor punten, niet voor de andere cijfers.",
+     "ontbreekt": "Matchen zonder het gegeven vallen weg uit die grafiek."
     }
    ]
   },
@@ -139,6 +153,27 @@
      "noemer": "Matchen met geregistreerde reddingen (sinds 2020-21, niet in U10).",
      "forfait": "Uitgesloten.",
      "ontbreekt": "'–'. Geen statistiek per 60 minuten: speelminuten zijn onbekend."
+    },
+    {
+     "naam": "Schoten op doel en afwerking",
+     "def": "Schoten op doel van een ploeg = reddingen plus tegengoals van de keepers van de tegenstander. Afwerking = goals gedeeld door schoten op doel, over dezelfde matchen. Geen gemiste of geblokkeerde schoten: die registreert de federatie niet.",
+     "noemer": "Matchen waarin de tegengoals van de keepers kloppen met de uitslag (met of zonder goals in een leeg doel); in de andere matchen is het aantal schoten onbekend.",
+     "forfait": "Telt niet mee.",
+     "ontbreekt": "Keeperreddingen bestaan pas vanaf 2020-21; in ongeveer 17% van de matchen met keepergegevens kloppen de tegengoals niet met de uitslag. De site toont daarom altijd n/N matchen."
+    },
+    {
+     "naam": "Reddingspercentage van een ploeg",
+     "def": "Alle reddingen van alle keepers van de ploeg samen gedeeld door alle schoten op doel tegen (reddingen + tegengoals). Nooit het gemiddelde van de percentages van afzonderlijke keepers of matchen.",
+     "noemer": "Schoten op doel tegen, in matchen met kloppende keepergegevens.",
+     "forfait": "Telt niet mee.",
+     "ontbreekt": "Minimum instelbaar (standaard 50 schoten); daaronder grijs met het label \"klein\". Bij twee keepers in één match is hun speeltijd onbekend: het resultaat wordt niet aan één keeper toegewezen."
+    },
+    {
+     "naam": "Spreiding van het scoren",
+     "def": "Aandeel van de beste 1, 3 en 5 doelpuntenmakers in alle goals met een gekende schutter, en het effectief aantal schutters = 1 gedeeld door de Herfindahl-Hirschman-index (de som van de kwadraten van de aandelen). Bij volledig gelijke verdeling over 8 spelers is dat 8.",
+     "noemer": "Goals met een gekende schutter (vanaf 2013-14); spelers in de opstelling enkel bij een volledige opstelling.",
+     "forfait": "Telt niet mee.",
+     "ontbreekt": "Jeugdploegen: enkel cijfers op ploegniveau, geen namen."
     }
    ]
   },
@@ -193,6 +228,13 @@
      "noemer": "Matchen met strafregistratie in dat seizoen (zelfde basis als 'Straffen').",
      "forfait": "Een forfait met matchverslag telt mee.",
      "ontbreekt": "Seizoenen zonder strafregistratie (vóór 2013-14) staan niet in de tabel; onder 20 matchen staat de waarde cursief."
+    },
+    {
+     "naam": "Numerieke sterkte (reconstructie)",
+     "def": "Per seconde het aantal veldspelers van elke ploeg, opgebouwd uit de straftijden: hoogstens twee bestrafte spelers per ploeg tegelijk (verdere straffen wachten); een goal van de ploeg met meer spelers beëindigt het oudste lopende 2-minutendeel van de andere ploeg (bij 2+2 begint dan het tweede deel); 5 minuten en matchstraffen lopen volledig uit; een persoonlijke straf van 10 minuten verzwakt de ploeg niet. Een matchstraf zonder eigen bankstraf op hetzelfde moment telt als 5 minuten (technische matchstraf 301 vanaf 2022: 2 minuten).",
+     "noemer": "Matchen met strafregistratie waarvan de getimede goals optellen tot de uitslag (vanaf 2013-14).",
+     "forfait": "Telt niet mee.",
+     "ontbreekt": "Niet in de bron: een keeper die vervangen wordt door een veldspeler, uitgestelde straffen. Controle tegen de PP/SH-markering van de federatie (stand 21-12-2026): 92,7% van de als PP gemarkeerde goals valt in een gereconstrueerde powerplay (vanaf 2021-22: 95-97%), 92,2% van de SH-goals in ondertal, 97,8% van de niet-gemarkeerde goals bij gelijke sterkte. 30% van de gereconstrueerde powerplaygoals heeft geen PP-markering; de tijd sinds het begin van de straf is daar even verdeeld als bij gemarkeerde goals, wat wijst op ontbrekende markeringen. Nog niet als PP % getoond: dat volgt in een volgende versie."
     }
    ]
   },
