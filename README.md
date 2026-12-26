@@ -413,7 +413,7 @@ python3 -m http.server -d _site 8000                       # bekijk op http://lo
   worden omgerekend; gemiste strafslagen met een achtergebleven straftype tellen niet als straf.
 - **Tabbladen (v1.6.0):** Overzicht (met laatste speeldag, vorm, datadekking), Klassement (officieel
   per fase; thuis/uit en eigen periode = analytische rangschikking), Matchen (+ kalender .ics),
-  Ploegen (bij één ploeg: ploegdashboard met Overzicht, Aanval, Verdediging, Wedstrijdverloop, Evolutie, Kalender, Tegenstanders en Historiek; anders ook Ploegen vergelijken), Clubs, Spelers, Keepers, Straffen, Arbitrage,
+  Ploegen (bij één ploeg: ploegdashboard met Overzicht, Aanval, Verdediging, Special teams, Wedstrijdverloop, Tijd, Spelers, Evolutie, Kalender, Tegenstanders en Historiek, favoriete ploeg en afdrukken; anders ook Ploegen vergelijken), Clubs, Spelers, Keepers, Straffen, Arbitrage,
   Scheidsrechters (lijst, duo's, profielen), Spelersprofiel (records, tegenstanders, vergelijken)
   en Historiek (trends, reeksen vergelijken, kampioenen, titels, records over alle seizoenen).
   Klassement toont per reeks eerst de eindstand (v1.7.0). Straffen toont per strafcode welke spelers

@@ -108,13 +108,17 @@ def main():
                 drawn(pg)
                 pg.locator("#main tr.click").first.click()
                 pg.wait_for_selector(".subtabs", timeout=20000)
-                for k in ("overzicht", "aanval", "verdediging", "verloop", "evolutie", "kalender", "tegenstanders", "historiek"):
+                for k in ("overzicht", "aanval", "verdediging", "st", "verloop", "tijd", "spelers", "evolutie", "kalender", "tegenstanders", "historiek"):
                     pg.click(f"[data-dt={k}]")
                     pg.wait_for_timeout(300)
                     bad = pg.query_selector_all("#main img, #main script, #main iframe, #main [onerror], #main [onload]")
                     if bad:
                         check(f"{vw}px ploegprofiel {k}: geen geïnjecteerde elementen", False, len(bad))
                 check(f"{vw}px ploegprofiel: alle onderdelen getekend", pg.locator("[data-dt=historiek][aria-selected=true]").count() == 1)
+                # favourite team: stored in this browser, shown on the Ploegen page
+                pg.click("#dfav")
+                pg.wait_for_timeout(300)
+                check(f"{vw}px favoriete ploeg bewaard", pg.locator("#dfav[aria-pressed=true]").count() == 1)
                 # comparison of two teams
                 pg.click("#dall")
                 pg.wait_for_selector("#cmpcard", timeout=20000)
@@ -123,14 +127,22 @@ def main():
                 pg.select_option("#cmpcard [data-ci='1']", index=2)
                 pg.wait_for_timeout(300)
                 check(f"{vw}px vergelijking: tabel met twee ploegen", pg.locator("#cmpcard table.cmpt").count() == 1)
+                check(f"{vw}px Ploegen: kaart met jouw ploeg", pg.locator(".favs .favgo").count() >= 1)
                 bad = pg.query_selector_all("#main img, #main script, #main [onerror], #main [onload]")
                 check(f"{vw}px vergelijking: geen geïnjecteerde elementen", not bad, len(bad))
-                ov = pg.evaluate("document.documentElement.scrollWidth - innerWidth")
+                pg.goto(url + "index.html#klassement?s=2")
+                pg.reload()
+                drawn(pg)
+                check(f"{vw}px klassement: analytische rangschikking en onderlinge resultaten", pg.locator("#arank").count() == 1)
+                bad = pg.query_selector_all("#main img, #main script, #main [onerror], #main [onload]")
+                check(f"{vw}px klassement-extra's: geen geïnjecteerde elementen", not bad, len(bad))
+                ov = pg.evaluate("""(() => { const W = innerWidth, d = document.documentElement.scrollWidth - W; if (d <= 0) return d;
+                  return [d, [...document.querySelectorAll('#main *')].filter(e => e.getBoundingClientRect().right > W + 1 && !e.closest('.scroll, .tw, svg')).slice(0, 4).map(e => e.tagName + '.' + e.className + '#' + e.id)]; })()""")
                 check(f"{vw}px: geen JS-fouten", not errs, errs[:3])
                 check(f"{vw}px: geen CSP-meldingen", not csp, csp[:2])
                 check(f"{vw}px: geen dialogen of uitgevoerde payload", not dialogs and not pg.evaluate("window.__x"), dialogs)
                 if vw < 500:
-                    check("gsm: geen horizontaal scrollen van de pagina", ov <= 0, ov)
+                    check("gsm: geen horizontaal scrollen van de pagina", not isinstance(ov, list) and ov <= 0, ov)
                 pg.close()
             # 2. the same figures on every tab, missing is not zero (hooks: needs CSP bypass for evaluate)
             ctx = b.new_context(viewport={"width": 1280, "height": 900}, bypass_csp=True)
@@ -164,6 +176,10 @@ def main():
             check("numerieke sterkte: aaneensluitend van begin tot einde, 3 tot 5 veldspelers", inv[0] > 0 and inv[1] == 0, inv)
             check("schoten op doel enkel waar keepertegengoals kloppen", pg.evaluate("""__fb.played(__fb.D.matches).every(m => { const s = __fb.shotsOnGoal(m); if (!s) return true;
               return [0, 1].every(k => s.sog[1 - k] == null || s.ga[k] === (k ? m.hs : m.as) || s.ga[k] <= (k ? m.hs : m.as)); })"""))
+            st_sum = pg.evaluate("""(() => { const rows = __fb.compTeams(__fb.filtered({ team: false })); let pp = 0, pk = 0, o1 = 0, o2 = 0, secsBad = 0;
+              for (const r of rows) for (const g of r.gs) { if (g.ppOpp != null) { pp += g.ppG; pk += g.pkGA; o1 += g.ppOpp; o2 += g.pkOpp; } if (g.secs && g.secs[0] + g.secs[1] + g.secs[2] !== 3 * g.L) secsBad++; }
+              return [pp, pk, o1, o2, secsBad]; })()""")
+            check("special teams: PP-goals = PP-tegengoals en kansen kloppen over alle ploegen; tijd per toestand = speelduur", st_sum[0] == st_sum[1] and st_sum[2] == st_sum[3] and st_sum[4] == 0, st_sum)
             check("CSV: formule geneutraliseerd", pg.evaluate("__fb.csvSafe('=1+1')") == "'=1+1")
             text("straffen?s=2")
             pe = pg.evaluate("(() => { const ms = __fb.filtered(), S = __fb.penEvo(ms), PT = __fb.penTotals(ms); let n = 0, m = 0, cat = 0; for (const o of S.values()) { n += o.n; m += o.m; for (const v of o.cat.values()) cat += v; } return [n, m, cat, PT.n, PT.matches]; })()")

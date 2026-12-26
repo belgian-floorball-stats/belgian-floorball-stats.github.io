@@ -2,6 +2,49 @@
  "uitleg": "Versielog. Voeg bovenaan een nieuwe versie toe; 'issues' verwijst naar de nummers van de werkpunten die ermee afgewerkt zijn.",
  "versies": [
   {
+   "versie": "2.5.0",
+   "datum": "2026-12-24",
+   "issues": [],
+   "wijzigingen": [
+    "Nieuw – Klassement: analytische rangschikkingen (punten per match, vorm, doelsaldo, schoten, afwerking, reddingspercentage, powerplay %, boxplay %, strafminuten), een matrix met de onderlinge resultaten (klik voor de match) en, zolang een fase loopt, de resterende matchen met het maximaal haalbare aantal punten.",
+    "Nieuw – Clubs: evolutie van de club per seizoen (ploegen, volwassen en jeugd, aantal spelers, terugkerende en nieuwe spelers, spelers in meerdere volwassen ploegen, resultaten, podiumplaatsen en aangeduide arbitrage). Enkel aantallen, geen namen.",
+    "Nieuw – Scheidsrechters: werkbelasting (actieve weekends, maximum per dag en per maand, aantal clubs, ploegen en partners, aandeel van de 10% meest actieven). Geregistreerde arbitrage, geen planning.",
+    "Nieuw – Historiek: meer records binnen de databank (grootste comeback en weggegeven voorsprong, langste reeks goals op rij, beste seizoenen, beste reeks van 5 en 10 matchen)."
+   ]
+  },
+  {
+   "versie": "2.4.0",
+   "datum": "2026-12-24",
+   "issues": [],
+   "wijzigingen": [
+    "Nieuw – Ploegdashboard, tabblad Spelers (volwassen ploegen): stabiliteit van de opstelling, resultaten per opstellingsgrootte, bijdrage per speler, ploegprestatie met en zonder een speler (met minimum per groep, instelbaar), assist-goalcombinaties met netwerk en matrix, keepers binnen de ploeg.",
+    "Nieuw – Jeugdploegen blijven op ploegniveau: geen bijdrage per speler, geen analyse met/zonder speler, geen netwerk, geen namen in het tabblad Spelers en in de vooruitblik.",
+    "Nieuw – Evolutie: positie na elke speeldag en dit seizoen tegenover vorig seizoen na evenveel matchen; powerplay % en boxplay % als extra cijfers."
+   ]
+  },
+  {
+   "versie": "2.3.0",
+   "datum": "2026-12-24",
+   "issues": [],
+   "wijzigingen": [
+    "Nieuw – Wedstrijdfiche bij elke gespeelde match: beide ploegen naast elkaar (schoten, afwerking, reddingen, strafminuten, powerplays, goals per sterkte, tijd op voorsprong) en tegenover het eigen seizoensgemiddelde. Reddingen en tegengoals van de keepers in de opstelling.",
+    "Nieuw – Uitgebreide vooruitblik bij een nog te spelen match: vergelijking van beide ploegen, spelers (enkel volwassenen), onderlinge duels dit seizoen, de laatste 3 seizoenen en in totaal, gemeenschappelijke tegenstanders en feitelijke observaties. Geen voorspelling.",
+    "Nieuw – Afdrukken of als PDF bewaren: evaluatierapport van een gespeelde match, voorbereidingsrapport van een komende match en het ploegdashboard.",
+    "Nieuw – Favoriete ploeg en recent bekeken ploegen (enkel in deze browser bewaard)."
+   ]
+  },
+  {
+   "versie": "2.2.0",
+   "datum": "2026-12-24",
+   "issues": [],
+   "wijzigingen": [
+    "Nieuw – Ploegdashboard, tabblad Special teams: powerplay % en boxplay %, powerplaytijd, goals per 2 minuten powerplay, goals in ondertal, netto special teams, straffen genomen en uitgelokt, per periode en per tegenstander. Enkel vanaf 2021-22, omdat de reconstructie van de sterkte daarvoor te onzeker is.",
+    "Nieuw – Wedstrijdverloop: resultaat na een tussenstand, comebacks en verloren voorsprongen, tijd op voorsprong, gelijk en achter, goals per 10 minuten per scoretoestand, verdeling van de uitslagen.",
+    "Nieuw – Tijd: heatmap per periode en tijdsblok (goals, tegengoals, doelsaldo, strafminuten, PP-goals), begin en einde van de periodes en reactie na een goal.",
+    "Correctie – Een goal in dezelfde seconde als de straf die het overtal gaf, telt nu ook als powerplaykans (van 0 seconden)."
+   ]
+  },
+  {
    "versie": "2.1.0",
    "datum": "2026-12-23",
    "issues": [],

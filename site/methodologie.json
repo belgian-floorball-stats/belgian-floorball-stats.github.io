@@ -99,6 +99,62 @@
      "noemer": "Matchen met het gegeven (bv. schoten vanaf 2020-21).",
      "forfait": "Telt mee voor punten, niet voor de andere cijfers.",
      "ontbreekt": "Matchen zonder het gegeven vallen weg uit die grafiek."
+    },
+    {
+     "naam": "Scoretoestand en tijd op voorsprong",
+     "def": "Op elk moment van de reguliere speeltijd: voorsprong, gelijk of achterstand, afgeleid uit de goaltijden. Tijd per toestand telt op tot de volledige speeltijd. Goals per 10 minuten = goals in die toestand / tijd in die toestand × 600 s.",
+     "noemer": "Speeltijd in de toestand.",
+     "forfait": "Niet inbegrepen.",
+     "ontbreekt": "Matchen zonder volledige goaltijden tellen niet mee (vanaf 2013-14 vrijwel volledig)."
+    },
+    {
+     "naam": "Comeback en verloren voorsprong",
+     "def": "Comeback = na een achterstand nog gelijk gekomen; daarnaast apart gewonnen of gelijk na een achterstand. Verloren voorsprong = verloren of gelijk na een voorsprong. 'Ooit x goals achter' = op enig moment minstens x goals achter.",
+     "noemer": "Matchen met een achterstand of voorsprong.",
+     "forfait": "Niet inbegrepen.",
+     "ontbreekt": "Idem: goaltijden nodig."
+    },
+    {
+     "naam": "Tijdsblokken (heatmap)",
+     "def": "Per periode vijf blokken: 0-5, 5-10, 10-15 minuten, de rest tot 2 minuten voor het einde en de laatste 2 minuten. Waarden per match. Enkel matchen met de gewone periodelengte van de reeks.",
+     "noemer": "Matchen met goaltijden en die periodelengte.",
+     "forfait": "Niet inbegrepen.",
+     "ontbreekt": "–"
+    },
+    {
+     "naam": "Reactie na een goal",
+     "def": "Hoe vaak de ploeg binnen 2 minuten na een eigen goal of een tegengoal opnieuw scoort of een tegengoal krijgt.",
+     "noemer": "Goals met een tijdstip.",
+     "forfait": "Niet inbegrepen.",
+     "ontbreekt": "–"
+    },
+    {
+     "naam": "Observaties in de vooruitblik",
+     "def": "Feitelijke zinnen uit de cijfers, enkel bij een duidelijk verschil en genoeg matchen (minstens 5). Geen voorspelling, geen kansen.",
+     "noemer": "Matchen van dit seizoen vóór de match.",
+     "forfait": "Niet inbegrepen.",
+     "ontbreekt": "–"
+    },
+    {
+     "naam": "Analytische rangschikking",
+     "def": "Rangschikking op één cijfer binnen een fase; niet het officiële klassement. Percentages pas vanaf het minimum (10 powerplays, 50 schoten).",
+     "noemer": "Matchen of kansen van de ploeg in die fase.",
+     "forfait": "Niet inbegrepen.",
+     "ontbreekt": "Forfaits tellen enkel voor punten."
+    },
+    {
+     "naam": "Onderlinge resultaten en resterende punten",
+     "def": "Matrix: uitslagen van rij tegen kolom; kleur volgens de behaalde punten van de rij. Maximaal haalbaar = huidige punten + 2 per resterende match. Enkel grenzen op punten: tiebreakers worden niet berekend.",
+     "noemer": "Matchen van die fase.",
+     "forfait": "Niet inbegrepen.",
+     "ontbreekt": "Inbegrepen (zoals het klassement)."
+    },
+    {
+     "naam": "Evolutie van een club",
+     "def": "Per seizoen: ploegen, verschillende spelers in de opstellingen, terugkerend = speelde ook het vorige seizoen voor de club. Enkel aantallen.",
+     "noemer": "Seizoenen met matchen in de selectie.",
+     "forfait": "Niet inbegrepen.",
+     "ontbreekt": "Niet inbegrepen."
     }
    ]
   },
@@ -174,6 +230,41 @@
      "noemer": "Goals met een gekende schutter (vanaf 2013-14); spelers in de opstelling enkel bij een volledige opstelling.",
      "forfait": "Telt niet mee.",
      "ontbreekt": "Jeugdploegen: enkel cijfers op ploegniveau, geen namen."
+    },
+    {
+     "naam": "Stabiliteit van de opstelling",
+     "def": "Overlap tussen twee opeenvolgende matchen = gemeenschappelijke spelers / alle spelers van beide matchen (Jaccard). Kern = spelers in minstens de helft van de matchen.",
+     "noemer": "Matchen met een volledige opstelling (vanaf 2013-14).",
+     "forfait": "Niet inbegrepen.",
+     "ontbreekt": "–"
+    },
+    {
+     "naam": "Opstellingsgrootte",
+     "def": "Kort = hoogstens het eerste kwartiel van het aantal spelers van deze ploeg, uitgebreid = minstens het derde kwartiel. Een verband is geen oorzaak.",
+     "noemer": "Matchen per groep.",
+     "forfait": "Niet inbegrepen.",
+     "ontbreekt": "–"
+    },
+    {
+     "naam": "Ploegprestatie met en zonder speler",
+     "def": "Resultaten van de ploeg in matchen waarin de speler wel en niet in de opstelling stond. Geen individuele plus/minus: wie op het veld stond en hoelang is onbekend. Enkel volwassen ploegen; minimum 5 matchen in beide groepen (instelbaar).",
+     "noemer": "Matchen met en zonder de speler.",
+     "forfait": "Niet inbegrepen.",
+     "ontbreekt": "–"
+    },
+    {
+     "naam": "Assist-goalcombinaties",
+     "def": "Paren aangever → doelpuntenmaker uit de doelpuntacties. Zegt niets over lijnen of speeltijd. Enkel volwassen ploegen.",
+     "noemer": "Goals met een geregistreerde assist.",
+     "forfait": "Niet inbegrepen.",
+     "ontbreekt": "–"
+    },
+    {
+     "naam": "Keepers binnen de ploeg",
+     "def": "Reddingspercentage = reddingen / (reddingen + tegengoals) over alle matchen. Matchen met twee keepers zijn gedeeld: hun speeltijd is onbekend. Enkel volwassen ploegen.",
+     "noemer": "Schoten op de keeper (minimum 50 voor een percentage zonder label 'klein').",
+     "forfait": "Niet inbegrepen.",
+     "ontbreekt": "Vanaf 2020-21."
     }
    ]
   },
@@ -235,6 +326,13 @@
      "noemer": "Matchen met strafregistratie waarvan de getimede goals optellen tot de uitslag (vanaf 2013-14).",
      "forfait": "Telt niet mee.",
      "ontbreekt": "Niet in de bron: een keeper die vervangen wordt door een veldspeler, uitgestelde straffen. Controle tegen de PP/SH-markering van de federatie (stand 21-12-2026): 92,7% van de als PP gemarkeerde goals valt in een gereconstrueerde powerplay (vanaf 2021-22: 95-97%), 92,2% van de SH-goals in ondertal, 97,8% van de niet-gemarkeerde goals bij gelijke sterkte. 30% van de gereconstrueerde powerplaygoals heeft geen PP-markering; de tijd sinds het begin van de straf is daar even verdeeld als bij gemarkeerde goals, wat wijst op ontbrekende markeringen. Nog niet als PP % getoond: dat volgt in een volgende versie."
+    },
+    {
+     "naam": "Powerplay % en boxplay % per ploeg",
+     "def": "Powerplay % = goals in overtal / powerplaykansen; boxplay % = boxplays zonder tegengoal / boxplays. Een kans is elke periode waarin de ploeg meer veldspelers heeft, volgens de reconstructie van de sterkte; een goal in dezelfde seconde als de straf telt als kans van 0 seconden.",
+     "noemer": "Aantal powerplays of boxplays (minimum 10 voor een percentage zonder label 'klein').",
+     "forfait": "Niet inbegrepen.",
+     "ontbreekt": "Enkel vanaf 2021-22: daarvoor ontbreken te veel straffen en markeringen om overtal betrouwbaar te reconstrueren."
     }
    ]
   },
@@ -261,6 +359,13 @@
      "noemer": "Gefloten matchen met strafregistratie.",
      "forfait": "Zoals hierboven.",
      "ontbreekt": "Onder 20 matchen met strafregistratie: waarschuwing kleine steekproef."
+    },
+    {
+     "naam": "Werkbelasting",
+     "def": "Geregistreerde arbitrage per scheidsrechter: actieve weekends (weken van maandag tot zondag), maximum per dag en per maand, aantal clubs, ploegen en partners. Geen planning of aanduidingen.",
+     "noemer": "Gefloten matchen.",
+     "forfait": "Niet inbegrepen.",
+     "ontbreekt": "Niet inbegrepen."
     }
    ]
   },
@@ -280,6 +385,13 @@
      "noemer": "Gespeelde matchen zonder forfait.",
      "forfait": "Apart vermeld.",
      "ontbreekt": "–"
+    },
+    {
+     "naam": "Records",
+     "def": "Records binnen de beschikbare databank en de selectie, geen absolute Belgische records. Seizoensrecords vanaf 8 sportieve matchen.",
+     "noemer": "Sportieve matchen.",
+     "forfait": "Niet inbegrepen.",
+     "ontbreekt": "Niet inbegrepen."
     }
    ]
   },
