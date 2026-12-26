@@ -51,9 +51,13 @@ Legende: ✅ klaar · 🟡 deels · 📋 gepland (release) · ℹ️ verklaard, 
 | **2.1.0** ✅ | Ploegdashboard met onderdelen, ploegvergelijking met percentielen, aanval/verdediging, evolutie, scatter schoten tegen × reddingspercentage, instelbare minima. |
 | **2.2.0 + 2.3.0** ✅ | Pakket B: powerplay- en boxplaypercentage (vanaf 2021-22, 95-97% overeenstemming met de markering), scoretoestand per ploeg, comebacks, wedstrijdfiche; vooruitblik en scouting, observaties, tijdsanalyse, printbaar rapport. |
 | **2.4.0 + 2.5.0** ✅ | Pakket C: opstellingen, spelersbijdrage, assistnetwerk, keepers binnen de ploeg; analytische klassementen, head-to-headmatrix, club, werkbelasting scheidsrechters, records. |
+| **2.5.1** ✅ | Review van 26/12/2026, P1: datum in de vooruitblik, noemers schoten, ploeg- tegenover duelcijfers, selectie vooruitblik, onderlinge overwinningen (BFF 4.4.2), klein veld (BFF 10.4), extra tests. |
+| **2.6.0** | Startkaart 'Mijn ploeg' met 'Bereid deze match voor', beknopt voorbereidingsrapport (± 2 A4), visueel ploegprofiel (horizontale percentielbalken), aanvallende scatter. |
+| **2.7.0** | Sterkte van het programma (SoS), daarna Elo na validatie, tegenstander-gecorrigeerde prestaties. |
+| **2.8.0** | Consistentie (kwartielen, boven/onder eigen gemiddelde) en druk (1 goal verschil in de slotfase, tijd tot volgende goal, punten t.o.v. stand na 2 periodes). |
 | **3.0.0** | Elo-rating en kalendersterkte (na validatie), speellocaties; eventueel Frans/Engels. |
 
-Volledige audit en plan: het document "Belgian Floorball Stats – audit en ontwikkelplan 2.x" (23/12/2026). Beslissingen: publicatie zonder data-update; spelersanalyses (met/zonder, netwerken, scouting) enkel volwassenen; minima instelbaar (5 matchen per groep, 50 schoten, 10 PP-kansen, 20 matchen scheidsrechters); scheidsrechtersplanning uitgesteld (extra verzoeken); levering in drie pakketten.
+Volledige audit en plan: het document "Belgian Floorball Stats – audit en ontwikkelplan 2.x" (23/12/2026). Beslissingen: publicatie zonder data-update; spelersanalyses (met/zonder, netwerken, scouting) enkel volwassenen; minima instelbaar (5 matchen per groep, 50 schoten, 10 PP-kansen, 20 matchen scheidsrechters); scheidsrechtersplanning uitgesteld (extra verzoeken); levering in drie pakketten. 26/12/2026: geen bezoekersstatistieken (Cloudflare Web Analytics niet ingebouwd; de site blijft zonder externe verzoeken).
 
 ## 3. Archief: review van v1.2.0 (21/12/2026)
 

@@ -155,6 +155,34 @@
      "noemer": "Seizoenen met matchen in de selectie.",
      "forfait": "Niet inbegrepen.",
      "ontbreekt": "Niet inbegrepen."
+    },
+    {
+     "naam": "Eindrangschikking bij gelijke punten",
+     "def": "Tijdens het seizoen (BFF-reglement 4.4.1): punten, gewonnen matchen, doelsaldo, gemaakte goals, tegengoals. Na het laatste duel van de fase (4.4.2): punten, gewonnen matchen, dan de onderlinge duels tussen de gelijke ploegen: punten, gewonnen onderlinge duels, doelsaldo, gemaakte en tegengoals in die duels. Een beslissingsmatch (replay) zit in de uitslagen zelf.",
+     "noemer": "Matchen van de fase.",
+     "forfait": "Inbegrepen (zoals het officiële klassement).",
+     "ontbreekt": "–"
+    },
+    {
+     "naam": "Doelpunten met een ploegfilter",
+     "def": "Met een ploegfilter toont het Overzicht de goals van de gekozen ploeg(en), de tegengoals en het totaal van beide ploegen in die matchen. Een match tussen twee gekozen ploegen telt beide scores als eigen goals, nooit dubbel. Straffen en PP-goals tellen enkel voor de gekozen ploeg(en).",
+     "noemer": "Gespeelde matchen in de selectie.",
+     "forfait": "Inbegrepen in de uitslag, niet in cijfers uit verslagen.",
+     "ontbreekt": "–"
+    },
+    {
+     "naam": "Selectie in de vooruitblik",
+     "def": "Enkel matchen vóór de datum van de match, in hetzelfde seizoen en dezelfde competitie (alle fases ervan). Andere competities van het seizoen tellen alleen mee als een ploeg in deze competitie nog geen match speelde; dat staat dan in de bronregel. Onderlinge duels gebruiken de volledige historiek vóór de match.",
+     "noemer": "Matchen per ploeg, vermeld in de bronregel.",
+     "forfait": "Tellen voor de stand, niet voor sportieve cijfers.",
+     "ontbreekt": "–"
+    },
+    {
+     "naam": "Effectieve speeltijd per reeks",
+     "def": "In D1 en de postseason is de volledige speeltijd effectief (de klok stopt bij elke onderbreking); in D2 en lager en bij de jeugd enkel de laatste 3 minuten (BFF-reglement 7.1.2). Cijfers per speelminuut (goals per 10 minuten, tijd op voorsprong) zijn daardoor niet helemaal vergelijkbaar tussen D1 en lagere reeksen; vergelijk bij voorkeur binnen dezelfde reeks.",
+     "noemer": "–",
+     "forfait": "Niet inbegrepen.",
+     "ontbreekt": "–"
     }
    ]
   },
@@ -212,7 +240,7 @@
     },
     {
      "naam": "Schoten op doel en afwerking",
-     "def": "Schoten op doel van een ploeg = reddingen plus tegengoals van de keepers van de tegenstander. Afwerking = goals gedeeld door schoten op doel, over dezelfde matchen. Geen gemiste of geblokkeerde schoten: die registreert de federatie niet.",
+     "def": "Schoten op doel van een ploeg = reddingen plus tegengoals van de keepers van de tegenstander. Afwerking = goals gedeeld door schoten op doel, over dezelfde matchen. Geen gemiste of geblokkeerde schoten: die registreert de federatie niet. Schoten voor komen uit de keepers van de tegenstander, schoten tegen uit de eigen keepers: elk deel telt enkel de matchen waarin die keepers volledig geregistreerd zijn (keepertegengoals = gescoorde goals). Daarom kan \"voor\" over meer matchen lopen dan \"tegen\"; de tegel toont beide aantallen (bv. voor 231 in 8 M · tegen 116 in 6/8 M). Het reddingspercentage gebruikt exact dezelfde matchen als de schoten tegen.",
      "noemer": "Matchen waarin de tegengoals van de keepers kloppen met de uitslag (met of zonder goals in een leeg doel); in de andere matchen is het aantal schoten onbekend.",
      "forfait": "Telt niet mee.",
      "ontbreekt": "Keeperreddingen bestaan pas vanaf 2020-21; in ongeveer 17% van de matchen met keepergegevens kloppen de tegengoals niet met de uitslag. De site toont daarom altijd n/N matchen."
@@ -265,6 +293,20 @@
      "noemer": "Schoten op de keeper (minimum 50 voor een percentage zonder label 'klein').",
      "forfait": "Niet inbegrepen.",
      "ontbreekt": "Vanaf 2020-21."
+    },
+    {
+     "naam": "Keepers en de officiële prijs",
+     "def": "De federatie kent de prijs van beste keeper toe op reddingspercentage met minstens 180 gespeelde minuten (BFF-reglement 4.5.3). Speelminuten van keepers zitten niet in de brondata; deze site gebruikt daarom een minimum aantal schoten. Het is dus niet de officiële ranglijst. In U13 en U16 mag een keeper ook als veldspeler meedoen (10.3), waardoor de keepermarkering daar minder zeker is.",
+     "noemer": "–",
+     "forfait": "Niet inbegrepen.",
+     "ontbreekt": "–"
+    },
+    {
+     "naam": "Gemengde licenties en met/zonder speler",
+     "def": "Spelers met een gemengde licentie mogen ook in de hogere ploeg van dezelfde club spelen (BFF-reglement 5.3.5). Een speler die in een match van de ene ploeg ontbreekt, kan dus in de andere ploeg gespeeld hebben. Topschutters: goals en assists van gemengde licenties worden volgens de federatie over beide ploegen verdeeld, zoals hier per ploeg.",
+     "noemer": "–",
+     "forfait": "Niet inbegrepen.",
+     "ontbreekt": "–"
     }
    ]
   },
@@ -322,7 +364,7 @@
     },
     {
      "naam": "Numerieke sterkte (reconstructie)",
-     "def": "Per seconde het aantal veldspelers van elke ploeg, opgebouwd uit de straftijden: hoogstens twee bestrafte spelers per ploeg tegelijk (verdere straffen wachten); een goal van de ploeg met meer spelers beëindigt het oudste lopende 2-minutendeel van de andere ploeg (bij 2+2 begint dan het tweede deel); 5 minuten en matchstraffen lopen volledig uit; een persoonlijke straf van 10 minuten verzwakt de ploeg niet. Een matchstraf zonder eigen bankstraf op hetzelfde moment telt als 5 minuten (technische matchstraf 301 vanaf 2022: 2 minuten).",
+     "def": "Per seconde het aantal veldspelers van elke ploeg, opgebouwd uit de straftijden: hoogstens twee bestrafte spelers per ploeg tegelijk op groot veld (verdere straffen wachten); op klein veld (U8, U10, U13 meisjes) hoogstens één (BFF-reglement 10.4), met 4 veldspelers zonder keeper in U8/U10 en 3 veldspelers plus keeper in U13 meisjes; een goal van de ploeg met meer spelers beëindigt het oudste lopende 2-minutendeel van de andere ploeg (bij 2+2 begint dan het tweede deel); 5 minuten en matchstraffen lopen volledig uit; een persoonlijke straf van 10 minuten verzwakt de ploeg niet. Een matchstraf zonder eigen bankstraf op hetzelfde moment telt als 5 minuten (technische matchstraf 301 vanaf 2022: 2 minuten).",
      "noemer": "Matchen met strafregistratie waarvan de getimede goals optellen tot de uitslag (vanaf 2013-14).",
      "forfait": "Telt niet mee.",
      "ontbreekt": "Niet in de bron: een keeper die vervangen wordt door een veldspeler, uitgestelde straffen. Controle tegen de PP/SH-markering van de federatie (stand 21-12-2026): 92,7% van de als PP gemarkeerde goals valt in een gereconstrueerde powerplay (vanaf 2021-22: 95-97%), 92,2% van de SH-goals in ondertal, 97,8% van de niet-gemarkeerde goals bij gelijke sterkte. 30% van de gereconstrueerde powerplaygoals heeft geen PP-markering; de tijd sinds het begin van de straf is daar even verdeeld als bij gemarkeerde goals, wat wijst op ontbrekende markeringen. Nog niet als PP % getoond: dat volgt in een volgende versie."
@@ -392,6 +434,13 @@
      "noemer": "Sportieve matchen.",
      "forfait": "Niet inbegrepen.",
      "ontbreekt": "Niet inbegrepen."
+    },
+    {
+     "naam": "Datums",
+     "def": "Datums komen altijd uit de volledige matchdatum. Korte weergaven tonen dag/maand, met het kalenderjaar erbij (dd/mm/jj) zodra de match meer dan een jaar van vandaag of van de match in kwestie ligt. Het seizoen 2025-26 loopt van september 2025 tot mei 2026.",
+     "noemer": "–",
+     "forfait": "Niet inbegrepen.",
+     "ontbreekt": "–"
     }
    ]
   },

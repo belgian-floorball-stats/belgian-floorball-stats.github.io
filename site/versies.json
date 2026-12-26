@@ -2,6 +2,22 @@
  "uitleg": "Versielog. Voeg bovenaan een nieuwe versie toe; 'issues' verwijst naar de nummers van de werkpunten die ermee afgewerkt zijn.",
  "versies": [
   {
+   "versie": "2.5.1",
+   "datum": "2026-12-26",
+   "issues": [],
+   "wijzigingen": [
+    "Correctie – Vooruitblik: oudere onderlinge duels toonden het startjaar van het seizoen in plaats van het kalenderjaar (04/01/25 voor een match van 04/01/2026). Korte datums nemen nu altijd het jaar uit de matchdatum; in matchlijsten staat het jaar erbij zodra een match meer dan een jaar van vandaag ligt.",
+    "Correctie – Ploegdashboard: de tegel met schoten op doel voor en tegen toont nu het aantal schoten en matchen per deel (bv. voor 231 in 8 M · tegen 116 in 6/8 M). Schoten tegen en reddingspercentage gebruiken dezelfde matchen; schoten voor kunnen over meer matchen lopen.",
+    "Correctie – Overzicht met ploegfilter: goals van de gekozen ploeg, tegengoals en totaal in deze matchen staan nu apart (vroeger enkel het totaal van beide ploegen). Straffen zijn expliciet die van de gekozen ploeg.",
+    "Correctie – Eindrangschikking bij gelijke punten en overwinningen: na de onderlinge punten tellen nu eerst de gewonnen onderlinge duels, dan pas het onderlinge doelsaldo (BFF-reglement 4.4.2).",
+    "Correctie – Numerieke sterkte op klein veld: in U8, U10 en U13 meisjes zit hoogstens één bankstraf tegelijk uit (BFF-reglement 10.4), met 4 veldspelers zonder keeper (U8/U10). Geen powerplaypercentages voor ploegen zonder keeper.",
+    "Verbetering – Vooruitblik: enkel matchen van dezelfde competitie vóór de matchdatum; de bronregel vermeldt per ploeg welke matchen meetellen.",
+    "Verbetering – Ploegdashboard: knop 'ronde 1 → ronde 2' om de heen- en terugronde te vergelijken (volwassenen en dames); opmerking bij met/zonder speler over gemengde licenties en tegenstanders.",
+    "Methodologie – Eindrangschikking, doelpunten met ploegfilter, selectie in de vooruitblik, effectieve speeltijd per reeks (D1 tegenover lagere reeksen), keepers en de officiële prijs (180 minuten), gemengde licenties, datums.",
+    "Tests – Geconstrueerde matchen voor de numerieke sterkte (één straf, 5v3, derde straf in de wachtrij, 2+2, 5 minuten, goal in dezelfde seconde, gelijktijdige straffen, goal in ondertal, klein veld), datums rond nieuwjaar, de onderlinge tiebreak en een controle dat geen enkel gepubliceerd bestand de volledige naam van een jeugdspeler bevat."
+   ]
+  },
+  {
    "versie": "2.5.0",
    "datum": "2026-12-24",
    "issues": [],

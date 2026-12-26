@@ -327,6 +327,18 @@ class PipelineTest(unittest.TestCase):
         self.assertEqual(players["10"][0], "Alpha Ann", "volwassene met naam")
         self.assertNotIn("Junior", json.dumps(players))
 
+    def test_youth_full_name_in_no_published_file(self):
+        # every published data file, not only players.json: lineups, referees, werkpunten, site meta, manifest
+        d = os.path.join(self.tmp, "d")
+        self.build(d, full=True)
+        hits = []
+        for root, _, files in os.walk(d):
+            for fn in files:
+                with open(os.path.join(root, fn), encoding="utf-8", errors="replace") as f:
+                    if "Junior" in f.read():
+                        hits.append(fn)
+        self.assertEqual(hits, [], "volledige naam van een jeugdspeler in gepubliceerde bestanden")
+
     def test_youth_rule_senior_and_youth(self):
         """Who plays youth and senior in the same season may still be a minor."""
         self.api.lineups[2101].append(player(12, "Cas", "Bravo", 211))   # 12 also plays D1

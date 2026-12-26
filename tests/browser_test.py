@@ -171,9 +171,48 @@ def main():
               return [tt.length, bad]; })()""")
             check("ploegprofiel: W-G-V, punten en goals gelijk aan de ploegentabel (forfaits apart)", cons[0] > 0 and not cons[1], cons)
             inv = pg.evaluate("""(() => { let n = 0, bad = 0; for (const m of __fb.played(__fb.D.matches)) { const st = __fb.strength(m); if (!st) continue; n++;
-                let t = 0; for (const g of st.segs) { if (g.from !== t || g.h < 3 || g.h > 5 || g.a < 3 || g.a > 5) bad++; t = g.to; } if (Math.abs(t - st.end) > 0) bad++; }
+                let t = 0; for (const g of st.segs) { if (g.from !== t || g.h < st.base - st.cap || g.h > st.base || g.a < st.base - st.cap || g.a > st.base) bad++; t = g.to; } if (Math.abs(t - st.end) > 0) bad++; }
               return [n, bad]; })()""")
-            check("numerieke sterkte: aaneensluitend van begin tot einde, 3 tot 5 veldspelers", inv[0] > 0 and inv[1] == 0, inv)
+            check("numerieke sterkte: aaneensluitend van begin tot einde, binnen het aantal veldspelers van de categorie", inv[0] > 0 and inv[1] == 0, inv)
+            # reconstruction of the numerical strength on constructed matches (rules: IFF 2026 bench penalties, BFF 10.4 small field)
+            cases = pg.evaluate("""(() => { const F = __fb, D = F.D; const base = F.played(D.matches).find(m => D.penSeason.has(m.s) && F.fieldRule(m.t).base === 5 && D.loaded.has(m.s));
+              if (!base) return null; F.serMap.set(-77, { id: -77, norm: 'U10' }); let id = -9100; const H = base.h, A = base.a;
+              const P = (per, sec, team, typ) => [0, 'P', per, sec, team, 0, 0, 0, typ, '201'], G = (per, sec, team) => [0, 'G', per, sec, team, 0, 0, 0, '', ''];
+              const run = (evs, t) => { const m = Object.assign({}, base, { id: --id, t: t ?? base.t, per: [], ff: false, pl: true });
+                const ev = evs.map(e => { const x = e.slice(); x[0] = m.id; return x; }); m.hs = ev.filter(e => e[1] === 'G' && e[4] === H).length; m.as = ev.filter(e => e[1] === 'G' && e[4] === A).length;
+                D.ev.set(m.id, ev); const st = F.strength(m); D.ev.delete(m.id); if (!st) return 'geen';
+                return { segs: st.segs.filter(g => g.h !== g.a || g.h !== st.base).map(g => `${g.from}-${g.to}:${g.h}v${g.a}`).join(' '), pp: st.ppOpp.join('/'), ppG: st.ppG.join('/'), shG: st.shG.join('/'), goals: st.goals.map(g => g.st).join(',') }; };
+              return {
+                een: run([P(1, 60, A, 'B2')]),
+                vijfdrie: run([P(1, 60, A, 'B2'), P(1, 90, A, 'B2'), G(1, 100, H)]),
+                derde: run([P(1, 60, A, 'B2'), P(1, 70, A, 'B2'), P(1, 80, A, 'B2')]),
+                tweeplustwee: run([P(1, 60, A, 'B2+2'), G(1, 100, H)]),
+                vijf: run([P(1, 60, A, 'B5'), G(1, 100, H)]),
+                zelfdesec: run([P(1, 60, A, 'B2'), G(1, 60, H)]),
+                tegelijk: run([P(1, 60, H, 'B2'), P(1, 60, A, 'B2')]),
+                ondertal: run([P(1, 60, A, 'B2'), G(1, 100, A)]),
+                kleinveld: run([P(1, 60, A, 'B2'), P(1, 70, A, 'B2')], -77) }; })()""")
+            exp = {"een": {"segs": "60-180:5v4", "pp": "1/0", "ppG": "0/0", "shG": "0/0", "goals": ""},
+                   "vijfdrie": {"segs": "60-90:5v4 90-100:5v3 100-210:5v4", "pp": "1/0", "ppG": "1/0", "shG": "0/0", "goals": "PP"},
+                   "derde": {"segs": "60-70:5v4 70-190:5v3 190-300:5v4", "pp": "1/0", "ppG": "0/0", "shG": "0/0", "goals": ""},
+                   "tweeplustwee": {"segs": "60-220:5v4", "pp": "1/0", "ppG": "1/0", "shG": "0/0", "goals": "PP"},
+                   "vijf": {"segs": "60-360:5v4", "pp": "1/0", "ppG": "1/0", "shG": "0/0", "goals": "PP"},
+                   "zelfdesec": {"segs": "", "pp": "1/0", "ppG": "1/0", "shG": "0/0", "goals": "PP"},
+                   "tegelijk": {"segs": "60-180:4v4", "pp": "0/0", "ppG": "0/0", "shG": "0/0", "goals": ""},
+                   "ondertal": {"segs": "60-180:5v4", "pp": "1/0", "ppG": "0/0", "shG": "0/1", "goals": "SH"},
+                   "kleinveld": {"segs": "60-300:4v3", "pp": "1/0", "ppG": "0/0", "shG": "0/0", "goals": ""}}
+            for k, v in exp.items():
+                check(f"numerieke sterkte, geconstrueerd geval '{k}'", cases is not None and cases.get(k) == v, cases and cases.get(k))
+            # dates: the calendar year of the match itself (a January match of 2025-26 is 2026, never "/25")
+            dt = pg.evaluate("[__fb.dshortY(20260104), __fb.dshortY(20260104, 20270110), __fb.dshortY(20261220, 20270110), __fb.dshortY(20270110, 20261226), __fb.dshortY(20250915, 20270110)]")
+            check("datums: kalenderjaar van de match, ook rond nieuwjaar", dt == ["04/01/26", "04/01/26", "20/12", "10/01", "15/09/25"], dt)
+            # final ranking: equal points and wins, then the mutual games: points, mutual wins, goal difference (BFF 4.4.2)
+            tb = pg.evaluate("""(() => { const F = __fb, D = F.D; const ids = [...new Set(F.played(D.matches).flatMap(m => [m.h, m.a]))].filter((x, i, a) => a.findIndex(y => F.teamName(y) === F.teamName(x)) === i).slice(0, 4);
+              if (ids.length < 4) return null; const [A, B, C, X] = ids, b = F.played(D.matches)[0]; let id = -9200, d = 20200105;
+              const M = (h, a, hs, as) => Object.assign({}, b, { id: --id, h, a, hs, as, per: [], ff: false, pl: true, d: d++ });
+              const ms = [M(A, B, 2, 2), M(B, A, 1, 1), M(A, C, 1, 0), M(C, A, 10, 0), M(B, C, 3, 3), M(C, B, 0, 0), M(B, X, 3, 0), M(A, X, 1, 1), M(X, A, 2, 2), M(C, X, 0, 0), M(X, C, 1, 1)];
+              return [F.officialSort(F.teamTable(ms, false), ms).slice(0, 3).map(r => r.name), [C, A, B].map(F.teamName)]; })()""")
+            check("eindrangschikking: gewonnen onderlinge duels vóór onderling doelsaldo", tb is not None and tb[0] == tb[1], tb)
             check("schoten op doel enkel waar keepertegengoals kloppen", pg.evaluate("""__fb.played(__fb.D.matches).every(m => { const s = __fb.shotsOnGoal(m); if (!s) return true;
               return [0, 1].every(k => s.sog[1 - k] == null || s.ga[k] === (k ? m.hs : m.as) || s.ga[k] <= (k ? m.hs : m.as)); })"""))
             st_sum = pg.evaluate("""(() => { const rows = __fb.compTeams(__fb.filtered({ team: false })); let pp = 0, pk = 0, o1 = 0, o2 = 0, secsBad = 0;
